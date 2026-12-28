@@ -5,5 +5,5 @@ def test_outbound_control_plane_lifecycle(tmp_path):
  r=c.post('/v1/nodes/register',json={'island_id':'i1','runtime':'cpu'},headers=h); assert r.status_code==200; sid=r.json()['session_id']
  assert c.post(f'/v1/sessions/{sid}/heartbeat',headers=h).status_code==200
  assert c.post(f'/v1/sessions/{sid}/claim',headers=h).json()['status']=='no_work'
- assert c.post(f'/v1/sessions/{sid}/submit',json={'work_id':'w','artifact':{'artifact_id':'a'}},headers=h).json()['accepted']
+ assert c.post(f'/v1/sessions/{sid}/submit',json={'work_id':'w','artifact':{'artifact_id':'a'}},headers=h).status_code==409
  assert c.get('/v1/project/status',headers=h).json()['active_islands']==1

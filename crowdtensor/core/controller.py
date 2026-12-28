@@ -14,6 +14,9 @@ class Controller:
     def issue(self, worker_id: str, *, project_id: str, checkpoint, dataset_id: str, shard_id: str, count: int, inner_steps: int, generation: int, expires_at: datetime) -> WorkUnit:
         data=DataSlice(dataset_id, "pinned", shard_id, self._next, self._next+count, str(self._next), 0); self._next += count
         work=WorkUnit(f"work-{self._next}", project_id, "elastic_delta", checkpoint, checkpoint.step, data, inner_steps, generation, expires_at); self.leases[work.work_id]=Lease(worker_id, work, datetime.now(timezone.utc)); return work
+    def claim(self, worker_id: str, checkpoint, *, project_id="p", count=32, inner_steps=2, generation=0, now=None):
+        now=now or datetime.now(timezone.utc)
+        return self.issue(worker_id,project_id=project_id,checkpoint=checkpoint,dataset_id="synthetic",shard_id="train",count=count,inner_steps=inner_steps,generation=generation,expires_at=now+__import__('datetime').timedelta(minutes=5))
     def heartbeat(self, worker_id: str, work_id: str) -> None:
         lease=self.leases[work_id]
         if lease.worker_id != worker_id: raise ValueError("worker_mismatch")
@@ -28,3 +31,10 @@ class Controller:
             v=self.verifier.verify(self.leases[result.work_id].work, result, self.current_step)
             if v.accepted: good.append(result.delta)
         return make_plan(self.current_step, good, self.config)
+    def save_state(self, path):
+        import json
+        path.write_text(json.dumps({'current_step':self.current_step,'next':self._next,'receipts':sorted(self.verifier._seen)}))
+    @classmethod
+    def load_state(cls, path, config):
+        import json
+        c=cls(config); data=json.loads(path.read_text()); c.current_step=data['current_step']; c._next=data['next']; c.verifier._seen=set(data.get('receipts',[])); return c
