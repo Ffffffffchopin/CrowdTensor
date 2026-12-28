@@ -1,6 +1,6 @@
 """FastAPI HTTP transport surface; all large payloads stay in ArtifactPlane."""
 from __future__ import annotations
-import hashlib, json
+import hashlib, json, os, threading, functools
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from .local import LocalFilesystemArtifactPlane
 from ..core.controller import Controller
@@ -10,34 +10,47 @@ from ..aggregation.streaming_aggregator import StreamingDeltaAggregator
 from pathlib import Path
 from datetime import datetime, timezone
 class HttpTransportServer:
- def __init__(self, root, invite_token, checkpoint_path=None, *, max_rounds=0, expected_workers=1):
+ def __init__(self, root, invite_token, checkpoint_path=None, *, max_rounds=0, expected_workers=1, config=None, lease_seconds=300):
   self.token=invite_token; self.artifacts=LocalFilesystemArtifactPlane(root); self.sessions={}; self.workers={}; self.pending=[]
-  self.checkpoint_path=Path(checkpoint_path) if checkpoint_path else None; self.controller=Controller(DeltaSyncConfig())
-  self.max_rounds=max_rounds; self.expected_workers=expected_workers; self.runtime=None
+  self.checkpoint_path=Path(checkpoint_path) if checkpoint_path else None; self.controller=Controller(config or DeltaSyncConfig(), lease_seconds=lease_seconds)
+  self.max_rounds=max_rounds; self.expected_workers=expected_workers; self.runtime=None; self._lock=threading.RLock()
   self.lineage=Lineage(self.artifacts.root/'lineage.json')
   if self.checkpoint_path and not self.lineage.latest:
    data=self.checkpoint_path.read_bytes()
    self.lineage.append(CheckpointRef('checkpoint-0',0,ArtifactRef('base',str(self.checkpoint_path),len(data),hashlib.sha256(data).hexdigest(),'raw_fp32',0,1)))
   self._round_results={}; self._claimed_by_step={}; self._receipts=set(); self._active_by_session={}; self._claimed_slices=[]; self.received=0; self.rejected=0; self.initial_loss=None; self.last_loss=None
   self.app=FastAPI(title='CrowdTensor transport v0.1'); self._routes()
+ def _locked(self, function):
+  @functools.wraps(function)
+  async def wrapper(*args, **kwargs):
+   with self._lock:
+    return await function(*args, **kwargs)
+  return wrapper
  def save_state(self):
   self.controller.save_state(self.artifacts.root/'session_state.json')
   state=json.loads((self.artifacts.root/'session_state.json').read_text())
   state['lineage_length']=len(self.lineage._items)
   state['claimed_slices']=self._claimed_slices
-  (self.artifacts.root/'session_state.json').write_text(json.dumps(state,sort_keys=True))
+  target=self.artifacts.root/'session_state.json'; temporary=target.with_suffix('.json.tmp')
+  temporary.write_text(json.dumps(state,sort_keys=True)); os.replace(temporary,target)
  def _auth(self, authorization):
   if authorization != f'Bearer {self.token}': raise HTTPException(401,'invalid_token')
  def _routes(self):
   @self.app.post('/v1/nodes/register')
+  @self._locked
   async def register(body: dict, authorization: str|None=Header(default=None)):
    self._auth(authorization); sid=hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()[:24]; self.sessions[sid]=body; self.workers[sid]=body.get('island_id',sid); return {'session_id':sid}
   @self.app.post('/v1/sessions/{sid}/heartbeat')
-  async def heartbeat(sid, authorization: str|None=Header(default=None)):
+  @self._locked
+  async def heartbeat(sid, body: dict|None=None, authorization: str|None=Header(default=None)):
    self._auth(authorization)
    if sid not in self.sessions: raise HTTPException(404,'unknown_session')
+   if body and body.get('work_id'):
+    try: self.controller.heartbeat(self.workers[sid], body['work_id'])
+    except (KeyError, ValueError) as exc: raise HTTPException(409,str(exc))
    return {'ok':True}
   @self.app.post('/v1/sessions/{sid}/claim')
+  @self._locked
   async def claim(sid, authorization: str|None=Header(default=None)):
    self._auth(authorization)
    if sid not in self.sessions: raise HTTPException(404,'unknown_session')
@@ -45,14 +58,14 @@ class HttpTransportServer:
    if sid not in self.workers: raise HTTPException(404,'unknown_session')
    if self.max_rounds and self.controller.current_step >= self.max_rounds: return {'work':None,'status':'complete','step':self.controller.current_step}
    if sid in self._active_by_session: return {'work':None,'status':'busy'}
-   if self._claimed_by_step.get(self.controller.current_step, 0) >= self.expected_workers:
-    return {'work':None,'status':'waiting','step':self.controller.current_step}
    lost=self.controller.reclaim(datetime.now(timezone.utc))
    for lost_work in lost:
     for session_id, active_work_id in list(self._active_by_session.items()):
      if active_work_id == lost_work.work_id:
       self._active_by_session.pop(session_id,None)
       self._claimed_by_step[lost_work.base_step]=max(0,self._claimed_by_step.get(lost_work.base_step,1)-1)
+   if self._claimed_by_step.get(self.controller.current_step, 0) >= self.expected_workers:
+    return {'work':None,'status':'waiting','step':self.controller.current_step}
    work=self.controller.claim(self.workers[sid], self._checkpoint_ref())
    self._active_by_session[sid]=work.work_id
    self._claimed_by_step[self.controller.current_step]=self._claimed_by_step.get(self.controller.current_step,0)+1
@@ -60,6 +73,7 @@ class HttpTransportServer:
    self.pending.append(work.work_id)
    return {'status':'work','work':self._work_dict(work)}
   @self.app.post('/v1/sessions/{sid}/submit')
+  @self._locked
   async def submit(sid, body: dict, authorization: str|None=Header(default=None)):
    self._auth(authorization)
    if sid not in self.sessions: raise HTTPException(404,'unknown_session')
@@ -69,6 +83,13 @@ class HttpTransportServer:
    lease=self.controller.leases.get(body['work_id'])
    if lease is None: raise HTTPException(409,'unknown_work')
    if self._active_by_session.get(sid) != body['work_id']: raise HTTPException(409,'worker_work_mismatch')
+   stale=self.controller.current_step-lease.work.base_step
+   if stale > self.controller.config.max_staleness:
+    self.rejected += 1
+    self._active_by_session.pop(sid,None)
+    self._claimed_by_step[lease.work.base_step]=max(0,self._claimed_by_step.get(lease.work.base_step,1)-1)
+    self.controller.leases.pop(body['work_id'],None)
+    raise HTTPException(409,'max_staleness')
    aid=body['artifact'].get('artifact_id'); artifact_path=self.artifacts.root/aid/'artifact.bin'
    if not artifact_path.exists(): raise HTTPException(400,'missing_artifact')
    self._receipts.add(receipt); self.received += 1
@@ -78,14 +99,16 @@ class HttpTransportServer:
    if metrics.get('loss_end') is not None: self.last_loss=float(metrics['loss_end'])
    base_step=lease.work.base_step
    results=self._round_results.setdefault(base_step,[])
-   results.append((body['work_id'],artifact_path,body.get('metrics',{})))
+   tokens=max(1,int(metrics.get('tokens_processed',metrics.get('samples_processed',1))))
+   weight=float(tokens)*(self.controller.config.staleness_decay**max(0,stale))
+   results.append((body['work_id'],artifact_path,body.get('metrics',{}),weight))
    self.pending=[x for x in self.pending if x != body['work_id']]
    expected=self.expected_workers
    if len(results) < expected:
     return {'accepted':True,'pending':True,'receipt_id':receipt,'step':self.controller.current_step}
    out=self.artifacts.root/f'checkpoint_{self.controller.current_step+1}.ctpack'; state=self.artifacts.root/f'outer_state_{self.controller.current_step+1}.ctpack'
    previous_state=self.artifacts.root/f'outer_state_{self.controller.current_step}.ctpack'
-   aggregate=StreamingDeltaAggregator(self.controller.config).execute(self.checkpoint_path,previous_state if previous_state.exists() else None,[p for _,p,_ in results],out,state,inputs_are_pseudo_grad=True)
+   aggregate=StreamingDeltaAggregator(self.controller.config).execute(self.checkpoint_path,previous_state if previous_state.exists() else None,[p for _,p,_,_ in results],out,state,weights=[item[3] for item in results])
    self.checkpoint_path=out; self.controller.current_step += 1
    # Keep the stable download alias so workers can reuse the same control-plane
    # contract while the checkpoint lineage advances.
@@ -93,18 +116,21 @@ class HttpTransportServer:
    alias.write_bytes(out.read_bytes())
    parent=self.lineage.latest['checkpoint_id'] if self.lineage.latest else None
    self.lineage.append(CheckpointRef(f'checkpoint-{self.controller.current_step}',self.controller.current_step,aggregate.artifact,parent_id=parent,outer_state_artifact=aggregate.outer_state_artifact))
-   for work_id,_,_ in results: self.controller.leases.pop(work_id,None)
+   for work_id,_,_,_ in results: self.controller.leases.pop(work_id,None)
    self._round_results.pop(base_step,None); self._claimed_by_step.pop(base_step,None); self.save_state()
    if self.max_rounds and self.controller.current_step >= self.max_rounds and self.runtime is not None:
     self.runtime.should_exit=True
    return {'accepted':True,'pending':False,'receipt_id':receipt,'step':self.controller.current_step,'checkpoint':str(out)}
   @self.app.get('/v1/project/status')
+  @self._locked
   async def project_status(authorization: str|None=Header(default=None)):
    self._auth(authorization); return {'step':self.controller.current_step,'generation':0,'active_islands':len(self.sessions),'received':self.received,'rejected':self.rejected,'pending':sum(len(x) for x in self._round_results.values()),'checkpoint':str(self.checkpoint_path) if self.checkpoint_path else None,'lineage_length':len(self.lineage._items),'claimed_slices':self._claimed_slices,'initial_loss':self.initial_loss,'last_loss':self.last_loss}
   @self.app.post('/v1/artifacts/init')
+  @self._locked
   async def init_artifact(body: dict, authorization: str|None=Header(default=None)):
    self._auth(authorization); self.artifacts.begin_upload(body['artifact_id'],byte_length=body['byte_length'],sha256=body['sha256'],chunk_size=body['chunk_size']); return {'ok':True}
   @self.app.put('/v1/artifacts/{aid}/chunks/{index}')
+  @self._locked
   async def upload_chunk(aid,index,request: Request, authorization: str|None=Header(default=None), x_chunk_sha256: str|None=Header(default=None)):
    self._auth(authorization); index=int(index); data=await request.body()
    if not x_chunk_sha256: raise HTTPException(400,'missing_chunk_hash')
@@ -112,9 +138,11 @@ class HttpTransportServer:
    except ValueError as e: raise HTTPException(400,str(e))
    return {'ok':True}
   @self.app.get('/v1/artifacts/{aid}/status')
+  @self._locked
   async def artifact_status(aid,authorization: str|None=Header(default=None)):
    self._auth(authorization); return {'chunks':sorted(self.artifacts.resume_upload(aid))}
   @self.app.post('/v1/artifacts/{aid}/finalize')
+  @self._locked
   async def finalize_artifact(aid,authorization: str|None=Header(default=None)):
    self._auth(authorization)
    try: return {'path':str(self.artifacts.finalize_upload(aid))}

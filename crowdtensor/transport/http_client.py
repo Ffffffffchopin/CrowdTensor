@@ -7,8 +7,19 @@ class HttpArtifactClient:
  def init(self, artifact_id, path, chunk_size):
   p=Path(path); data=p.read_bytes(); self.client.post('/v1/artifacts/init',json={'artifact_id':artifact_id,'byte_length':len(data),'sha256':hashlib.sha256(data).hexdigest(),'chunk_size':chunk_size}).raise_for_status(); return data
  def upload(self, artifact_id, data, chunk_size):
-  for i in range(0,len(data),chunk_size):
-   chunk=data[i:i+chunk_size]; self.client.put(f'/v1/artifacts/{artifact_id}/chunks/{i//chunk_size}',content=chunk,headers={'X-Chunk-SHA256':hashlib.sha256(chunk).hexdigest()}).raise_for_status()
+  total=(len(data)+chunk_size-1)//chunk_size; uploaded=set(); attempts={}
+  while len(uploaded)<total:
+   status=self.client.get(f'/v1/artifacts/{artifact_id}/status'); status.raise_for_status(); uploaded.update(status.json().get('chunks',[]))
+   for index in range(total):
+    if index in uploaded: continue
+    chunk=data[index*chunk_size:(index+1)*chunk_size]
+    try:
+     self.client.put(f'/v1/artifacts/{artifact_id}/chunks/{index}',content=chunk,headers={'X-Chunk-SHA256':hashlib.sha256(chunk).hexdigest()}).raise_for_status()
+     uploaded.add(index)
+    except (httpx.HTTPError,OSError):
+     attempts[index]=attempts.get(index,0)+1
+     if attempts[index]>5: raise
+     break
   return self.client.post(f'/v1/artifacts/{artifact_id}/finalize').json()
 class HttpControlClient:
  def __init__(self, base_url, token): self.client=httpx.Client(base_url=base_url,headers={'Authorization':f'Bearer {token}'})

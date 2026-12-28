@@ -9,7 +9,8 @@ def pack(path, values, codec="raw_fp32"):
 
 def test_ctpack_multidim_and_streaming(tmp_path):
     base={"bias":np.ones(8,dtype=np.float32),"linear":np.arange(12,dtype=np.float32).reshape(3,4),"cube":np.ones((2,2,2),dtype=np.float32)*2}
-    d1={k:v-1 for k,v in base.items()}; d2={k:v-3 for k,v in base.items()}
+    # Wire format is always pseudo_grad = w_base - w_final.
+    d1={k:np.ones_like(v)*1 for k,v in base.items()}; d2={k:np.ones_like(v)*3 for k,v in base.items()}
     bp=tmp_path/"base.ctpack"; p1=tmp_path/"d1.ctpack"; p2=tmp_path/"d2.ctpack"; out=tmp_path/"out.ctpack"; state=tmp_path/"state.ctpack"
     pack(bp,base); pack(p1,d1); pack(p2,d2)
     StreamingDeltaAggregator(DeltaSyncConfig("fedavg")).execute(bp,None,[p1,p2],out,state)
