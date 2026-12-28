@@ -110,3 +110,34 @@ def test_gate2_stale_rejection_does_not_touch_lineage(tmp_path):
     client.post(f'/v1/artifacts/{aid}/finalize', headers=headers).raise_for_status()
     rejected = client.post(f'/v1/sessions/{sid}/submit', json={'work_id': item['work_id'], 'receipt_id': 'stale', 'artifact': {'artifact_id': aid}}, headers=headers)
     assert rejected.status_code == 409 and server.controller.current_step == 2 and len(server.lineage._items) == 1
+
+
+def test_gate2_legal_stale_and_mid_run_worker_join(tmp_path):
+    base = _base(tmp_path)
+    server = HttpTransportServer(tmp_path / 'store', 'secret', base, lease_seconds=60,
+                                 expected_workers=1,
+                                 config=DeltaSyncConfig('decoupled_diloco', max_staleness=1,
+                                                        staleness_decay=.5))
+    client = TestClient(server.app); headers = {'Authorization': 'Bearer secret'}
+    first_sid = client.post('/v1/nodes/register', json={'island_id': 'first', 'runtime': 'cpu'}, headers=headers).json()['session_id']
+    first = client.post(f'/v1/sessions/{first_sid}/claim', headers=headers).json()['work']
+    adapter = TinyTorchAdapter(); run = adapter.prepare(ModelSpec('tiny', 'local'), ComputeIsland('first', 'cpu', {}))
+    local = tmp_path / 'first'; local.mkdir(); checkpoint = local / 'base.ctpack'; checkpoint.write_bytes(base.read_bytes())
+    data = first['data_slice']; work = WorkUnit(first['work_id'], 'p', 'elastic_delta', CheckpointRef('c0', 0, ArtifactRef('base', str(checkpoint), checkpoint.stat().st_size, '0'*64, 'raw_fp32', 0, 1)), 0,
+        DataSlice('synthetic', 'pinned', 'train', data['start'], data['end'], data['cursor'], data['seed']), first['inner_steps'], first['generation'], datetime.fromisoformat(first['expires_at']))
+    delta = adapter.run_local_steps(run, work, local, codec='raw_fp32'); blob = (local / f'{work.work_id}.ctpack').read_bytes(); aid = delta.artifact.artifact_id; digest = hashlib.sha256(blob).hexdigest()
+    client.post('/v1/artifacts/init', json={'artifact_id': aid, 'byte_length': len(blob), 'sha256': digest, 'chunk_size': len(blob)}, headers=headers).raise_for_status()
+    client.put(f'/v1/artifacts/{aid}/chunks/0', content=blob, headers={**headers, 'X-Chunk-SHA256': digest}).raise_for_status(); client.post(f'/v1/artifacts/{aid}/finalize', headers=headers).raise_for_status()
+    # The result is one global step behind the current checkpoint, but within
+    # max_staleness and therefore accepted with decay 0.5.
+    server.controller.current_step = 1
+    accepted = client.post(f'/v1/sessions/{first_sid}/submit', json={'work_id': work.work_id, 'receipt_id': 'legal-stale', 'artifact': {'artifact_id': aid}, 'metrics': {'samples_processed': 32}}, headers=headers)
+    assert accepted.status_code == 200
+    status = client.get('/v1/project/status', headers=headers).json()
+    assert status['accepted_stale'] == 1 and status['accepted_stale_weight'] == 16.0
+
+    # A new participant joins after step 1 and receives the current base step.
+    new_sid = client.post('/v1/nodes/register', json={'island_id': 'worker-c', 'runtime': 'cpu'}, headers=headers).json()['session_id']
+    joined = client.post(f'/v1/sessions/{new_sid}/claim', headers=headers).json()['work']
+    assert joined['base_step'] == server.controller.current_step
+    assert joined['base_checkpoint'] == f"checkpoint-{server.controller.current_step}"

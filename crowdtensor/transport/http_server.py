@@ -18,7 +18,7 @@ class HttpTransportServer:
   if self.checkpoint_path and not self.lineage.latest:
    data=self.checkpoint_path.read_bytes()
    self.lineage.append(CheckpointRef('checkpoint-0',0,ArtifactRef('base',str(self.checkpoint_path),len(data),hashlib.sha256(data).hexdigest(),'raw_fp32',0,1)))
-  self._round_results={}; self._claimed_by_step={}; self._receipts=set(); self._active_by_session={}; self._claimed_slices=[]; self.received=0; self.rejected=0; self.initial_loss=None; self.last_loss=None
+  self._round_results={}; self._claimed_by_step={}; self._receipts=set(); self._active_by_session={}; self._claimed_slices=[]; self.accepted_stale=0; self.rejected_stale=0; self.accepted_stale_weight=0.0; self.received=0; self.rejected=0; self.initial_loss=None; self.last_loss=None
   self.app=FastAPI(title='CrowdTensor transport v0.1'); self._routes()
  def _locked(self, function):
   @functools.wraps(function)
@@ -86,6 +86,7 @@ class HttpTransportServer:
    stale=self.controller.current_step-lease.work.base_step
    if stale > self.controller.config.max_staleness:
     self.rejected += 1
+    self.rejected_stale += 1
     self._active_by_session.pop(sid,None)
     self._claimed_by_step[lease.work.base_step]=max(0,self._claimed_by_step.get(lease.work.base_step,1)-1)
     self.controller.leases.pop(body['work_id'],None)
@@ -101,6 +102,9 @@ class HttpTransportServer:
    results=self._round_results.setdefault(base_step,[])
    tokens=max(1,int(metrics.get('tokens_processed',metrics.get('samples_processed',1))))
    weight=float(tokens)*(self.controller.config.staleness_decay**max(0,stale))
+   if stale:
+    self.accepted_stale += 1
+    self.accepted_stale_weight += weight
    results.append((body['work_id'],artifact_path,body.get('metrics',{}),weight))
    self.pending=[x for x in self.pending if x != body['work_id']]
    expected=self.expected_workers
@@ -124,7 +128,7 @@ class HttpTransportServer:
   @self.app.get('/v1/project/status')
   @self._locked
   async def project_status(authorization: str|None=Header(default=None)):
-   self._auth(authorization); return {'step':self.controller.current_step,'generation':0,'active_islands':len(self.sessions),'received':self.received,'rejected':self.rejected,'pending':sum(len(x) for x in self._round_results.values()),'checkpoint':str(self.checkpoint_path) if self.checkpoint_path else None,'lineage_length':len(self.lineage._items),'claimed_slices':self._claimed_slices,'initial_loss':self.initial_loss,'last_loss':self.last_loss}
+   self._auth(authorization); return {'step':self.controller.current_step,'generation':0,'active_islands':len(self.sessions),'received':self.received,'rejected':self.rejected,'accepted_stale':self.accepted_stale,'rejected_stale':self.rejected_stale,'accepted_stale_weight':self.accepted_stale_weight,'pending':sum(len(x) for x in self._round_results.values()),'checkpoint':str(self.checkpoint_path) if self.checkpoint_path else None,'lineage_length':len(self.lineage._items),'claimed_slices':self._claimed_slices,'initial_loss':self.initial_loss,'last_loss':self.last_loss}
   @self.app.post('/v1/artifacts/init')
   @self._locked
   async def init_artifact(body: dict, authorization: str|None=Header(default=None)):
@@ -160,7 +164,7 @@ class HttpTransportServer:
    if rng: headers['Content-Range']=f'bytes {start}-{start+len(data)-1}/{size}'
    return Response(data,status_code=206 if rng else 200,headers=headers)
  def _checkpoint_ref(self):
-  data=self.checkpoint_path.read_bytes(); return CheckpointRef('c0',self.controller.current_step,ArtifactRef('base',str(self.checkpoint_path),len(data),hashlib.sha256(data).hexdigest(),'raw_fp32',0,1))
+  data=self.checkpoint_path.read_bytes(); return CheckpointRef(f'checkpoint-{self.controller.current_step}',self.controller.current_step,ArtifactRef('base',str(self.checkpoint_path),len(data),hashlib.sha256(data).hexdigest(),'raw_fp32',0,1))
  @staticmethod
  def _work_dict(w):
   return {'work_id':w.work_id,'base_step':w.base_step,'generation':w.generation,'inner_steps':w.inner_steps,'expires_at':w.expires_at.isoformat(),'data_slice':{'dataset_id':w.data_slice.dataset_id,'revision':w.data_slice.revision,'shard_id':w.data_slice.shard_id,'start':w.data_slice.start,'end':w.data_slice.end,'cursor':w.data_slice.cursor,'seed':w.data_slice.seed},'base_checkpoint':w.base_checkpoint.checkpoint_id}
