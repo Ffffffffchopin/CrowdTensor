@@ -3,9 +3,11 @@ from __future__ import annotations
 import hashlib, json
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from .local import LocalFilesystemArtifactPlane
+from ..core.controller import Controller
+from ..core.contracts import DeltaSyncConfig
 class HttpTransportServer:
  def __init__(self, root, invite_token):
-  self.token=invite_token; self.artifacts=LocalFilesystemArtifactPlane(root); self.sessions={}; self.app=FastAPI(title='CrowdTensor transport v0.1'); self._routes()
+  self.token=invite_token; self.artifacts=LocalFilesystemArtifactPlane(root); self.sessions={}; self.controller=Controller(DeltaSyncConfig()); self.app=FastAPI(title='CrowdTensor transport v0.1'); self._routes()
  def _auth(self, authorization):
   if authorization != f'Bearer {self.token}': raise HTTPException(401,'invalid_token')
  def _routes(self):
@@ -17,6 +19,20 @@ class HttpTransportServer:
    self._auth(authorization)
    if sid not in self.sessions: raise HTTPException(404,'unknown_session')
    return {'ok':True}
+  @self.app.post('/v1/sessions/{sid}/claim')
+  async def claim(sid, authorization: str|None=Header(default=None)):
+   self._auth(authorization)
+   if sid not in self.sessions: raise HTTPException(404,'unknown_session')
+   return {'work':None,'status':'no_work'}
+  @self.app.post('/v1/sessions/{sid}/submit')
+  async def submit(sid, body: dict, authorization: str|None=Header(default=None)):
+   self._auth(authorization)
+   if sid not in self.sessions: raise HTTPException(404,'unknown_session')
+   if 'artifact' not in body or 'work_id' not in body: raise HTTPException(400,'invalid_result_metadata')
+   return {'accepted':True,'receipt_id':body.get('receipt_id','unbound')}
+  @self.app.get('/v1/project/status')
+  async def project_status(authorization: str|None=Header(default=None)):
+   self._auth(authorization); return {'step':self.controller.current_step,'generation':0,'active_islands':len(self.sessions),'received':0,'rejected':0}
   @self.app.post('/v1/artifacts/init')
   async def init(body: dict, authorization: str|None=Header(default=None)):
    self._auth(authorization); self.artifacts.begin_upload(body['artifact_id'],byte_length=body['byte_length'],sha256=body['sha256'],chunk_size=body['chunk_size']); return {'ok':True}
