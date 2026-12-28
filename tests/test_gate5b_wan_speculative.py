@@ -62,7 +62,13 @@ def test_real_http_compact_verify_has_150ms_rtt_and_o_k_response(tmp_path: pathl
     def target_worker():
         # Simulate the real WAN RTT on the worker side, not by sleeping around
         # an offline algorithm.
-        task = client.post(f"/v1/sessions/{session}/claim_infer", headers=auth).json()["task"]
+        task = None
+        deadline = time.time() + 2
+        while task is None and time.time() < deadline:
+            task = client.post(f"/v1/sessions/{session}/claim_infer", headers=auth).json().get("task")
+            if task is None:
+                time.sleep(0.01)
+        assert task is not None
         time.sleep(0.15)
         client.post(f"/v1/sessions/{session}/verify_draft", json={
             "request_id": task["request_id"], "accepted_token_ids": [3, 4, 8, 9],
@@ -114,6 +120,54 @@ def test_hf_compact_target_verification_and_vocab_guard(tmp_path: pathlib.Path):
         assert "draft_distributions_required" in str(exc)
     else:
         raise AssertionError("random verification accepted incomplete draft distribution")
+
+
+def test_real_hf_target_worker_compact_verify_over_http(tmp_path: pathlib.Path):
+    import subprocess
+    from test_gate5a_inference_gateway import _free_port, _start_host, _env
+
+    _, _, fixture = __import__("test_gate4_hf_peft_diloco", fromlist=["_make_fixture"])._make_fixture(tmp_path)
+    config = json.loads(fixture.read_text())
+    config.update({"mode":"infer", "inference_backend":"hf_infer", "inference_timeout":30})
+    task = tmp_path / "target-task.json"
+    task.write_text(json.dumps(config))
+    host, token = _start_host(tmp_path / "host", task, _free_port())
+    worker = subprocess.Popen([__import__('sys').executable, "-m", "crowdtensor.cli", "join", token,
+                               "--work-dir", str(tmp_path / "worker"), "--max-units", "1"],
+                              cwd=pathlib.Path(__file__).parents[1], env=_env(),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        from crowdtensor.runtime.invite import decode_invite
+        invite = decode_invite(token)
+        import httpx
+        client = httpx.Client(base_url=invite["url"],
+                              headers={"Authorization":f"Bearer {invite['token']}"}, timeout=30)
+        request_body = {"request_id":"real-target-verify", "model":str(tmp_path / "model"),
+                        "prefix_ids":[1,4], "draft_token_ids":[5,6,7],
+                        "draft_vocab_size":32, "target_vocab_size":32, "temperature":0.0}
+        response = None
+        deadline = time.time() + 15
+        while response is None and time.time() < deadline:
+            try:
+                candidate = client.post("/v1/speculative/verify", json=request_body)
+                if candidate.status_code != 503:
+                    response = candidate
+            except httpx.ConnectError:
+                time.sleep(0.05)
+        assert response is not None
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["request_id"] == "real-target-verify"
+        assert len(body["accepted_token_ids"]) <= 4
+        assert "probabilities" not in body
+        assert worker.wait(timeout=60) == 0
+        print({"real_target_worker": "hf_infer", "compact_fields": sorted(body),
+               "accepted_count": body["accepted_count"]})
+    finally:
+        if worker.poll() is None:
+            worker.kill(); worker.wait()
+        if host.poll() is None:
+            host.kill(); host.wait()
 
 
 def test_target_only_fallback_when_speculative_worker_unavailable(tmp_path: pathlib.Path):
