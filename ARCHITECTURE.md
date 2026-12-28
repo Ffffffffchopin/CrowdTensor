@@ -48,10 +48,13 @@ synchronous full-parameter rank merely because it is intermittent.
 
 ## Inference Contract
 
-The public endpoint is OpenAI-compatible JSON or SSE. Speculative verification
-keeps the full vocabulary on the target side. The wire response contains only
-accepted token IDs, an optional correction/bonus token, and counters: O(K), not
-O(K * vocabulary).
+The public endpoint is OpenAI-compatible JSON or SSE. With `draft_model`, the
+Host runs the small Draft adapter and submits `verify_draft` Work Units to an
+independent outbound Target Worker. Speculative verification keeps the full
+vocabulary on the target side. The wire response contains only accepted token
+IDs, an optional correction/bonus token, and counters: O(K), not O(K *
+vocabulary). Unavailable or incompatible Draft execution falls back to normal
+Target-only generation.
 
 ## Adding Integrations
 

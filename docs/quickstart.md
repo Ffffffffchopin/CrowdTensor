@@ -1,4 +1,8 @@
-# Quickstart
+# Quickstart (historical v2 notes)
+
+> For the active v0.1/v0.2 CLI, use the repository-root [README](../README.md)
+> and `examples/*.yaml`. The command families below belong to the archived
+> Training Architecture v2 surface and are retained as design evidence.
 
 ## Install
 

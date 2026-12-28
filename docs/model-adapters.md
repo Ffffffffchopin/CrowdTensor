@@ -1,4 +1,8 @@
-# Model Adapter Contract
+# Model Adapter Contract (historical v2 notes)
+
+> This is retained v2 contract documentation. The active compact HF/PEFT
+> adapter is selected through `crowdtensor.backends.registry` as documented in
+> the root [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 `model_adapter_v1.0` is the trusted model-family boundary in
 `crowdtensor/model_adapter.py`.

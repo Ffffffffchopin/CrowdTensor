@@ -20,6 +20,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+      - name: Check repository boundary
+        run: python scripts/check_repository.py --json
       - name: Install test surface
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2,<3'

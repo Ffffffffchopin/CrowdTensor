@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added a real split speculative path: a local draft proposes tokens while an
+  independent outbound target worker performs compact O(K) verification.
+- Added release-boundary checks for the public tree and documented the active
+  compatibility surface separately from historical research artifacts.
+
 ## 0.3.0a1
 
 ### Research Baselines

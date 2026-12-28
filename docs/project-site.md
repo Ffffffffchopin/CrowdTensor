@@ -1,4 +1,7 @@
-# Optional Project And Contributor UI
+# Optional Project And Contributor UI (historical)
+
+> The packaged UI described here is historical and is not part of the active
+> compact `host`/`join` runtime. See the root README for the current surface.
 
 The packaged Volunteer Session can serve:
 

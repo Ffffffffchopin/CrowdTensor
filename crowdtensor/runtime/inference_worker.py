@@ -29,6 +29,10 @@ def run_inference_worker(client, session_id: str, task: dict, args) -> None:
             if request.metadata.get('kind') == 'verify_draft':
                 if not hasattr(adapter, 'verify_draft_compact'):
                     raise RuntimeError('backend_does_not_support_compact_verification')
+                latency_ms=float(task.get('target_latency_ms',0))
+                if latency_ms > 0:
+                    import time
+                    time.sleep(latency_ms / 1000.0)
                 compact=adapter.verify_draft_compact(
                     run, request.metadata.get('prefix_ids',[]), request.metadata.get('draft_token_ids',[]),
                     draft_distributions=request.metadata.get('draft_distributions'),

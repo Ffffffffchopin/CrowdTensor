@@ -5,7 +5,8 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from .local import LocalFilesystemArtifactPlane
 from ..core.controller import Controller
 from ..core.contracts import (DeltaSyncConfig, ArtifactRef, CheckpointRef,
-                              CompactVerifyResponse, InferenceRequest, TokenChunk)
+                              CompactVerifyResponse, ComputeIsland, InferenceRequest,
+                              ModelSpec, TokenChunk)
 from ..core.inference import InferenceScheduler
 from ..core.lineage import Lineage
 from ..aggregation.streaming_aggregator import StreamingDeltaAggregator
@@ -20,7 +21,7 @@ class HttpTransportServer:
   if self.checkpoint_path and not self.lineage.latest:
    data=self.checkpoint_path.read_bytes()
    self.lineage.append(CheckpointRef('checkpoint-0',0,ArtifactRef('base',str(self.checkpoint_path),len(data),hashlib.sha256(data).hexdigest(),'raw_fp32',0,1)))
-  self._round_results={}; self._claimed_by_step={}; self._claimed_sessions={}; self._receipts=set(); self._active_by_session={}; self._claimed_slices=[]; self.accepted_stale=0; self.rejected_stale=0; self.accepted_stale_weight=0.0; self.received=0; self.rejected=0; self.initial_loss=None; self.last_loss=None; self.task_config={}; self.inference=InferenceScheduler(lease_seconds=lease_seconds); self.inference_metrics={'wan_round_trips':0,'proposed_tokens':0,'accepted_tokens':0,'fallback_count':0,'verify_response_bytes':0}
+  self._round_results={}; self._claimed_by_step={}; self._claimed_sessions={}; self._receipts=set(); self._active_by_session={}; self._claimed_slices=[]; self.accepted_stale=0; self.rejected_stale=0; self.accepted_stale_weight=0.0; self.received=0; self.rejected=0; self.initial_loss=None; self.last_loss=None; self.task_config={}; self.inference=InferenceScheduler(lease_seconds=lease_seconds); self.inference_metrics={'wan_round_trips':0,'proposed_tokens':0,'accepted_tokens':0,'fallback_count':0,'verify_response_bytes':0}; self._draft_adapter=None; self._draft_run=None
   self.app=FastAPI(title='CrowdTensor transport v0.1'); self._routes()
  def _locked(self, function):
   @functools.wraps(function)
@@ -38,6 +39,71 @@ class HttpTransportServer:
   temporary.write_text(json.dumps(state,sort_keys=True)); os.replace(temporary,target)
  def _auth(self, authorization):
   if authorization != f'Bearer {self.token}': raise HTTPException(401,'invalid_token')
+ def _split_enabled(self):
+  return bool(self.task_config.get('speculative_k', 0) and self.task_config.get('draft_model'))
+ def _prepare_draft(self):
+  if self._draft_adapter is not None: return self._draft_adapter, self._draft_run
+  from ..backends.registry import get_inference_backend
+  draft_cfg=self.task_config.get('draft_model',{})
+  if not isinstance(draft_cfg,dict): draft_cfg={'id':draft_cfg}
+  metadata=dict(self.task_config); metadata.update(draft_cfg)
+  if self.task_config.get('draft_tokenizer_path'):
+   metadata['tokenizer_path']=self.task_config['draft_tokenizer_path']
+  model_id=str(draft_cfg.get('id',draft_cfg.get('model_id','')))
+  spec=ModelSpec(model_id,str(draft_cfg.get('revision','')),str(draft_cfg.get('architecture','unknown')),metadata)
+  self._draft_adapter=get_inference_backend(str(self.task_config.get('draft_backend','hf_infer')))
+  self._draft_run=self._draft_adapter.prepare(spec,ComputeIsland('host-draft','cpu',{}))
+  return self._draft_adapter,self._draft_run
+ async def _split_verify(self, parent_id, prefix_ids, draft_ids, distributions, temperature):
+  request_id=(
+   f'{parent_id}-verify-'
+   f'{hashlib.sha256(os.urandom(16)).hexdigest()[:20]}'
+  )
+  verify_request=InferenceRequest(request_id,'target',(),1,float(temperature),False,{
+   'kind':'verify_draft','prefix_ids':[int(x) for x in prefix_ids],
+   'draft_token_ids':[int(x) for x in draft_ids],
+   'draft_distributions':distributions,'seed':len(prefix_ids)})
+  with self._lock: self.inference.submit(verify_request)
+  deadline=__import__('time').monotonic()+float(self.task_config.get('inference_timeout',120))
+  while __import__('time').monotonic()<deadline:
+   with self._lock:
+    self.inference.reap(); result=self.inference.get_result(request_id)
+   if result is not None and result.compact is not None:
+    wire={'request_id':request_id,'accepted_token_ids':list(result.compact.accepted_token_ids),
+          'accepted_count':result.compact.accepted_count,'bonus_token_id':result.compact.bonus_token_id,
+          'rejected_at':result.compact.rejected_at}
+    self.inference_metrics['wan_round_trips'] += 1
+    self.inference_metrics['proposed_tokens'] += len(draft_ids)
+    self.inference_metrics['accepted_tokens'] += result.compact.accepted_count
+    self.inference_metrics['verify_response_bytes'] += len(json.dumps(wire,separators=(',',':')).encode())
+    return result.compact
+   await __import__('asyncio').sleep(0.01)
+  self.inference_metrics['fallback_count'] += 1
+  return None
+ async def _split_tokens(self, request):
+  try:
+   adapter,run=self._prepare_draft()
+   prompt=adapter._prompt(run,request) if hasattr(adapter,'_prompt') else ''
+   tokenizer=run.tokenizer
+   encoded=tokenizer(prompt,return_tensors='pt')
+   prefix=[int(x) for x in encoded['input_ids'][0].tolist()]
+   output=0; k=max(1,int(self.task_config.get('speculative_k',1)))
+   while output < request.max_tokens:
+    proposal=adapter.propose_draft(run,prefix,min(k,request.max_tokens-output),request.temperature)
+    draft_ids=list(proposal.token_ids)
+    compact=await self._split_verify(request.request_id,prefix,draft_ids,
+      proposal.probabilities if request.temperature > 0 else None,request.temperature)
+    if compact is None: return
+    token_ids=list(compact.accepted_token_ids)[:request.max_tokens-output]
+    if not token_ids: return
+    for token_id in token_ids:
+     text=tokenizer.decode([int(token_id)],skip_special_tokens=True)
+     yield int(token_id),text
+     prefix.append(int(token_id)); output += 1
+     if token_id == tokenizer.eos_token_id or output >= request.max_tokens: return
+  except Exception:
+   self.inference_metrics['fallback_count'] += 1
+   return
  def _routes(self):
   @self.app.post('/v1/nodes/register')
   @self._locked
@@ -131,6 +197,42 @@ class HttpTransportServer:
     metadata={'kind':'speculative_chat','speculative_k':speculative_k}
    infer_request=InferenceRequest(request_id,str(body.get('model','')) or 'crowdtensor-inference',messages,
        max(1,min(int(body.get('max_tokens',16)),4096)),float(body.get('temperature',0.0)),bool(body.get('stream',False)),metadata)
+   if infer_request.stream and self._split_enabled():
+    from fastapi.responses import StreamingResponse
+    async def split_events():
+     emitted=False
+     async for token_id,text in self._split_tokens(infer_request):
+      emitted=True
+      payload={'id':request_id,'object':'chat.completion.chunk','model':infer_request.model,
+               'choices':[{'index':0,'delta':{'content':text},'finish_reason':None}]}
+      yield 'data: '+json.dumps(payload,separators=(',',':'))+'\n\n'
+     if emitted:
+      finish={'id':request_id,'object':'chat.completion.chunk','model':infer_request.model,
+              'choices':[{'index':0,'delta':{},'finish_reason':'stop'}]}
+      yield 'data: '+json.dumps(finish,separators=(',',':'))+'\n\n'; yield 'data: [DONE]\n\n'; return
+     self.inference_metrics['fallback_count'] += 1
+     fallback=InferenceRequest(request_id,infer_request.model,infer_request.messages,
+       infer_request.max_tokens,infer_request.temperature,True,{})
+     with self._lock: self.inference.submit(fallback)
+     deadline=__import__('time').monotonic()+float(self.task_config.get('inference_timeout',120))
+     next_index=0
+     while __import__('time').monotonic()<deadline:
+      with self._lock:
+       self.inference.reap(); result=self.inference.get_result(request_id)
+       chunks=self.inference.get_chunks(request_id)
+      while next_index < len(chunks):
+       chunk=chunks[next_index]; next_index += 1
+       payload={'id':request_id,'object':'chat.completion.chunk','model':infer_request.model,
+                'choices':[{'index':0,'delta':({'content':chunk.text} if chunk.text else {}),
+                            'finish_reason':chunk.finish_reason}]}
+       yield 'data: '+json.dumps(payload,separators=(',',':'))+'\n\n'
+      if result is not None:
+       finish={'id':request_id,'object':'chat.completion.chunk','model':infer_request.model,
+               'choices':[{'index':0,'delta':{},'finish_reason':result.finish_reason}]}
+       yield 'data: '+json.dumps(finish,separators=(',',':'))+'\n\n'; yield 'data: [DONE]\n\n'; return
+      await __import__('asyncio').sleep(0.01)
+     yield 'data: '+json.dumps({'error':{'message':'inference_timeout','type':'timeout'}})+'\n\n'
+    return StreamingResponse(split_events(),media_type='text/event-stream',headers={'Cache-Control':'no-cache'})
    with self._lock:
     self.inference.submit(infer_request)
    async def wait_result():

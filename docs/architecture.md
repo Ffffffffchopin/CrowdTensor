@@ -1,4 +1,9 @@
-# Architecture
+# Architecture (historical v2 notes)
+
+> This document describes the retained pre-v0.1 training architecture. The
+> active compact package boundary and current `host`/`join` interfaces are in
+> the repository-root [ARCHITECTURE.md](../ARCHITECTURE.md). Commands below
+> that are not present in `crowdtensor --help` are historical examples only.
 
 CrowdTensor is a small collaboration layer around established training
 runtimes. Its organizing unit is a user-owned training Session, not a hosted

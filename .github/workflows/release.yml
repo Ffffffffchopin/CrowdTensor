@@ -18,6 +18,8 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - name: Check repository boundary
+        run: python scripts/check_repository.py --json
       - name: Verify tag and package version
         if: startsWith(github.ref, 'refs/tags/')
         run: |

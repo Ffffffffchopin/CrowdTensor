@@ -76,9 +76,12 @@ curl http://127.0.0.1:8765/v1/chat/completions \
 ```
 
 For a local Transformers model, use `examples/serve_hf_speculative.yaml`.
-Setting `speculative_k: 4` enables the compact token proposal/verification
-path. The target keeps its vocabulary logits locally; only O(K) token IDs and
-acceptance metadata cross the control channel.
+Set `draft_model` to a smaller compatible model and `speculative_k: 4` to run
+the split path: the Host proposes draft tokens locally, an independent Target
+Worker verifies them over the outbound HTTP channel, and the Host forwards
+accepted tokens as SSE. The target keeps its vocabulary logits locally; only
+O(K) token IDs and acceptance metadata cross the control channel. If the draft
+is unavailable or incompatible, the request falls back to Target-only output.
 
 ## Reproducible Gates
 
@@ -96,7 +99,7 @@ CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 | 3 | Framework-free core and CLI import boundary | Active core has no numerical/provider imports |
 | 4 | Local Transformers + PEFT LoRA, export, reload | Independent PEFT reload logits error `0.0` |
 | 5A | OpenAI JSON/SSE, proxy bridge, inference failover | Passed on local deterministic fixtures |
-| 5B | Compact speculative protocol and WAN timing model | `int8_blockwise` 3.87x prior delta compression; 117-byte verify response; 4.0x protocol RTT benchmark at 150 ms |
+| 5B | Compact speculative protocol and split Draft/Target SSE | 117-byte verify response; 1-layer/2-layer HTTP split path; 4.0x protocol RTT benchmark at 150 ms |
 
 These are bounded CPU and local-protocol gates, not a claim of production
 multi-host GPU throughput, large-model quality, or hosted accelerator

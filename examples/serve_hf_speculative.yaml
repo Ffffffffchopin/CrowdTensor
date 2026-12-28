@@ -1,8 +1,12 @@
 mode: infer
 inference_backend: hf_infer
 model:
-  id: /path/to/local-causal-lm
+  id: /path/to/target-causal-lm
   revision: local
-tokenizer_path: /path/to/local-causal-lm
+tokenizer_path: /path/to/target-causal-lm
+draft_model:
+  id: /path/to/smaller-draft-lm
+  revision: local
+draft_tokenizer_path: /path/to/smaller-draft-lm
 speculative_k: 4
 inference_timeout: 120

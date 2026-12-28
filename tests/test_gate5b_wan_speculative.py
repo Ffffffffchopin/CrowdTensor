@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import asyncio
 import math
 import os
 import pathlib
@@ -227,6 +228,99 @@ def test_speculative_chat_sse_is_connected_to_host_worker(tmp_path: pathlib.Path
                    "proposed_tokens": metrics["proposed_tokens"],
                    "accepted_tokens": metrics["accepted_tokens"]})
         assert worker.wait(timeout=60) == 0
+    finally:
+        if worker.poll() is None:
+            worker.kill(); worker.wait()
+        if host.poll() is None:
+            host.kill(); host.wait()
+
+
+def test_split_edge_draft_remote_target_sse(tmp_path: pathlib.Path):
+    """Host draft and an independent target Worker exchange compact HTTP verifies."""
+    import httpx
+    import torch
+    from tokenizers import Tokenizer, models, pre_tokenizers
+    from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
+    from crowdtensor.backends.hf_infer import HfCausalInferenceAdapter
+    from test_gate4_hf_peft_diloco import _make_fixture
+    from test_gate5a_inference_gateway import _free_port, _start_host, _env
+
+    draft_root = tmp_path / "draft"
+    draft_root.mkdir()
+    draft_dir, _, fixture = _make_fixture(draft_root)
+    target_dir = tmp_path / "target"
+    target_dir.mkdir()
+    config = GPT2Config(vocab_size=32, n_embd=16, n_layer=2, n_head=2,
+                        n_positions=32, n_ctx=32, bos_token_id=1, eos_token_id=2,
+                        pad_token_id=3)
+    torch.manual_seed(20261230)
+    GPT2LMHeadModel(config).save_pretrained(target_dir)
+    vocab = {"<unk>": 0, "<bos>": 1, "<eos>": 2, "<pad>": 3, "hello": 4}
+    vocab.update({f"tok{index}": index for index in range(5, 32)})
+    tokenizer = Tokenizer(models.WordLevel(vocab, unk_token="<unk>"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    PreTrainedTokenizerFast(tokenizer_object=tokenizer, bos_token="<bos>",
+                            eos_token="<eos>", unk_token="<unk>", pad_token="<pad>").save_pretrained(target_dir)
+    for source in target_dir.glob("tokenizer*"):
+        shutil.copy2(source, draft_dir / source.name)
+    for source in target_dir.glob("special_tokens_map.json"):
+        shutil.copy2(source, draft_dir / source.name)
+
+    task_config = json.loads(fixture.read_text())
+    task_config.update({
+        "mode": "infer", "inference_backend": "hf_infer", "speculative_k": 4,
+        "target_latency_ms": 150, "inference_timeout": 60,
+        "model": {"id": str(target_dir), "revision": ""},
+        "draft_model": {"id": str(draft_dir), "revision": ""},
+        "draft_tokenizer_path": str(draft_dir),
+    })
+    task = tmp_path / "split.json"
+    task.write_text(json.dumps(task_config))
+    host, token = _start_host(tmp_path / "host", task, _free_port())
+    worker = subprocess.Popen([sys.executable, "-m", "crowdtensor.cli", "join", token,
+                                   "--work-dir", str(tmp_path / "target-worker"), "--max-units", "4"],
+                              cwd=pathlib.Path(__file__).parents[1], env=_env(),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        from crowdtensor.runtime.invite import decode_invite
+        invite = decode_invite(token)
+        request_body = {"model": str(target_dir), "messages": [{"role": "user", "content": "hello"}],
+                        "max_tokens": 8, "temperature": 0.0, "stream": True}
+        started = time.perf_counter()
+        with httpx.Client(base_url=invite["url"], timeout=60) as client:
+            response = client.post("/v1/chat/completions", json=request_body)
+            elapsed = time.perf_counter() - started
+            assert response.status_code == 200, response.text
+            lines = [line for line in response.text.splitlines() if line.startswith("data:")]
+            assert lines[-1] == "data: [DONE]"
+            chunks = [json.loads(line[5:].strip()) for line in lines[:-1]]
+            assert len(chunks) >= 2
+            assert all(item["object"] == "chat.completion.chunk" for item in chunks)
+            compact_text = "".join(item["choices"][0]["delta"].get("content", "") for item in chunks)
+            status = client.get("/v1/project/status",
+                                headers={"Authorization": f"Bearer {invite['token']}"}).json()
+            metrics = status["inference"]
+            assert metrics["wan_round_trips"] >= 1
+            assert metrics["verify_response_bytes"] / metrics["wan_round_trips"] < 2048
+            assert metrics["accepted_tokens"] < metrics["proposed_tokens"]
+
+        target_adapter = HfCausalInferenceAdapter()
+        target_run = target_adapter.prepare(ModelSpec(str(target_dir), "", metadata={"tokenizer_path": str(target_dir)}),
+                                            ComputeIsland("baseline", "cpu", {}))
+        baseline_request = InferenceRequest("baseline", str(target_dir),
+            ({"role": "user", "content": "hello"},), 8, 0.0, True)
+        async def collect_baseline():
+            return [chunk async for chunk in target_adapter.stream_generate(target_run, baseline_request)]
+        baseline_chunks = asyncio.run(collect_baseline())
+        baseline_text = "".join(item.text or "" for item in baseline_chunks)
+        assert compact_text == baseline_text
+        worker_stdout, worker_stderr = worker.communicate(timeout=60)
+        assert worker.returncode == 0, worker_stdout + worker_stderr
+        print({"draft_layers": 1, "target_layers": 2, "accepted_rate":
+               round(metrics["accepted_tokens"] / metrics["proposed_tokens"], 3),
+               "wan_round_trips": metrics["wan_round_trips"],
+               "verify_avg_bytes": round(metrics["verify_response_bytes"] / metrics["wan_round_trips"], 1),
+               "elapsed_seconds": round(elapsed, 3), "baseline_tokens": len(baseline_chunks)})
     finally:
         if worker.poll() is None:
             worker.kill(); worker.wait()

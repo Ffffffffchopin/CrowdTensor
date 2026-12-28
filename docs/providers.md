@@ -1,4 +1,8 @@
-# Provider Adapter Contract
+# Provider Adapter Contract (historical v2 notes)
+
+> Provider APIs described here are retained design documentation. The active
+> release uses the capability snapshot in `crowdtensor/adapters/capabilities.py`
+> and the lazy backend registry.
 
 A ProviderAdapter reports public-safe resources to a backend planner. It does
 not acquire cloud accounts, start notebooks, define model layers, or bypass
