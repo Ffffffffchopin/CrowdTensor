@@ -5,7 +5,6 @@ def run_host(args):
     import uvicorn
     from ..transport.http_server import HttpTransportServer
     from .invite import encode_invite
-    from ..backends.registry import get_training_backend
     from ..core.contracts import DeltaSyncConfig, ModelSpec, ComputeIsland
     from .config import load_task
     root=Path(args.work_dir or './crowdtensor-run'); root.mkdir(parents=True,exist_ok=True)
@@ -14,13 +13,17 @@ def run_host(args):
     artifacts=root/'artifacts'; state_path=artifacts/'session_state.json'
     model_cfg=task.get('model',{})
     spec=ModelSpec(model_cfg.get('id',model_cfg.get('model_id','tiny')),model_cfg.get('revision',''),model_cfg.get('architecture','unknown'),task)
-    if getattr(args,'resume',False) and state_path.exists():
+    inference_mode=task.get('mode','train') == 'infer'
+    if inference_mode:
+        base=None
+    elif getattr(args,'resume',False) and state_path.exists():
         import glob
         candidates=sorted(artifacts.glob('checkpoint_*.ctpack'), key=lambda p:int(p.stem.rsplit('_',1)[1]))
         if not candidates: raise SystemExit('resume_missing_checkpoint')
         base=candidates[-1]
     else:
         base=root/'base.ctpack'
+        from ..backends.registry import get_training_backend
         adapter=get_training_backend(backend_name)
         run=adapter.prepare(spec,ComputeIsland('host','cpu',{}))
         if not hasattr(adapter,'write_checkpoint'):
@@ -38,7 +41,8 @@ def run_host(args):
         saved=json.loads(state_path.read_text())
         server._claimed_slices=[tuple(item) for item in saved.get('claimed_slices',[])]
         server._receipts=set(saved.get('server_receipts',[]))
-    base_art=server.artifacts.root/'base'; base_art.mkdir(parents=True,exist_ok=True); (base_art/'artifact.bin').write_bytes(base.read_bytes())
+    if base is not None:
+        base_art=server.artifacts.root/'base'; base_art.mkdir(parents=True,exist_ok=True); (base_art/'artifact.bin').write_bytes(base.read_bytes())
     print('crowdtensor join '+encode_invite(f'http://{getattr(args,"host","127.0.0.1")}:{args.port}',token),flush=True)
     config=uvicorn.Config(server.app,host=getattr(args,'host','127.0.0.1'),port=args.port,log_level='warning')
     runtime=uvicorn.Server(config); server.runtime=runtime; runtime.run()

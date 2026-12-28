@@ -11,6 +11,9 @@ def run_worker(args):
     out=Path(args.work_dir or './crowdtensor-worker'); out.mkdir(parents=True,exist_ok=True)
     registration=c.post('/v1/nodes/register',json={'island_id':f'worker-{uuid.uuid4().hex[:8]}','runtime':'cpu'}).json()
     sid=registration['session_id']; task=registration.get('task') or {'backend':'torch_tiny'}
+    if task.get('mode','train') == 'infer':
+        from .inference_worker import run_inference_worker
+        return run_inference_worker(c,sid,task,args)
     backend=task.get('backend','torch_tiny'); a=get_training_backend(backend)
     model=task.get('model',{})
     spec=ModelSpec(model.get('id','tiny'),model.get('revision','local'),model.get('architecture','unknown'),task)

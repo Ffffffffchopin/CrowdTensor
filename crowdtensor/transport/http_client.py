@@ -30,3 +30,12 @@ class HttpControlClient:
   r=self.client.post(f'/v1/sessions/{session}/claim'); r.raise_for_status(); return r.json()
  def status(self):
   r=self.client.get('/v1/project/status'); r.raise_for_status(); return r.json()
+ def claim_infer(self, session):
+  r=self.client.post(f'/v1/sessions/{session}/claim_infer'); r.raise_for_status(); return r.json()
+ def infer_chunk(self, session, request_id, index, *, token_ids=(), text=None, finish_reason=None):
+  r=self.client.post(f'/v1/sessions/{session}/infer_chunk',json={'request_id':request_id,'index':index,
+      'token_ids':list(token_ids),'text':text,'finish_reason':finish_reason}); r.raise_for_status(); return r.json()
+ def infer_complete(self, session, request_id, finish_reason='stop'):
+  r=self.client.post(f'/v1/sessions/{session}/infer_complete',json={'request_id':request_id,'finish_reason':finish_reason}); r.raise_for_status(); return r.json()
+ def infer_fail(self, session, request_id, error):
+  r=self.client.post(f'/v1/sessions/{session}/infer_fail',json={'request_id':request_id,'error':error}); r.raise_for_status(); return r.json()

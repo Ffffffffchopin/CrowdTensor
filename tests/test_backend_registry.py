@@ -29,3 +29,23 @@ print(json.dumps({"before": before, "after_registry": after_registry, "after_tin
     assert report["after_tiny"]["transformers"] is False
     assert report["after_tiny"]["peft"] is False
     assert report["backend"] == "TinyTorchAdapter"
+
+def test_inference_backends_are_registered_lazily():
+    root = os.fspath(__import__("pathlib").Path(__file__).parents[1])
+    code = r'''
+import json
+import sys
+from crowdtensor.backends.registry import available_inference_backends, get_inference_backend
+assert set(available_inference_backends()) == {"hf_infer", "openai_engine"}
+before = {name: name in sys.modules for name in ("torch", "transformers", "httpx")}
+assert before == {"torch": False, "transformers": False, "httpx": False}
+get_inference_backend("openai_engine")
+after_proxy = {name: name in sys.modules for name in before}
+assert after_proxy["torch"] is False and after_proxy["transformers"] is False
+print(json.dumps(after_proxy, sort_keys=True))
+'''
+    env = os.environ.copy()
+    env["PYTHONPATH"] = root
+    result = subprocess.run([sys.executable, "-c", code], env=env, text=True,
+                            capture_output=True, check=True)
+    assert json.loads(result.stdout)["httpx"] is True

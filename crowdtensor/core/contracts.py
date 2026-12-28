@@ -59,6 +59,42 @@ class TokenChunk:
     request_id: str; index: int; token_ids: tuple[int, ...]; text: str | None = None; finish_reason: str | None = None
 
 @dataclass(frozen=True)
+class InferenceRequest:
+    request_id: str
+    model: str
+    messages: tuple[Mapping[str, str], ...]
+    max_tokens: int = 16
+    temperature: float = 0.0
+    stream: bool = False
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class InferenceTask:
+    task_id: str
+    request: InferenceRequest
+    created_at: datetime
+    expires_at: datetime
+    attempt: int = 0
+
+@dataclass(frozen=True)
+class InferenceResult:
+    request_id: str
+    chunks: tuple[TokenChunk, ...] = ()
+    finish_reason: str = "stop"
+    error: str | None = None
+
+@dataclass(frozen=True)
+class DraftProposal:
+    token_ids: tuple[int, ...]
+    probabilities: tuple[tuple[float, ...], ...]
+
+@dataclass(frozen=True)
+class VerifyResponse:
+    probabilities: tuple[tuple[float, ...], ...]
+    accepted_tokens: int
+    next_token_id: int | None = None
+
+@dataclass(frozen=True)
 class ResultEnvelope:
     work_id: str; delta: DeltaArtifact; generation: int; receipt_id: str
 

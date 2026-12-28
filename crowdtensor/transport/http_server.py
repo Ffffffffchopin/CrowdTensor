@@ -4,7 +4,9 @@ import hashlib, json, os, threading, functools
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from .local import LocalFilesystemArtifactPlane
 from ..core.controller import Controller
-from ..core.contracts import DeltaSyncConfig, ArtifactRef, CheckpointRef
+from ..core.contracts import (DeltaSyncConfig, ArtifactRef, CheckpointRef,
+                              InferenceRequest, TokenChunk)
+from ..core.inference import InferenceScheduler
 from ..core.lineage import Lineage
 from ..aggregation.streaming_aggregator import StreamingDeltaAggregator
 from pathlib import Path
@@ -18,7 +20,7 @@ class HttpTransportServer:
   if self.checkpoint_path and not self.lineage.latest:
    data=self.checkpoint_path.read_bytes()
    self.lineage.append(CheckpointRef('checkpoint-0',0,ArtifactRef('base',str(self.checkpoint_path),len(data),hashlib.sha256(data).hexdigest(),'raw_fp32',0,1)))
-  self._round_results={}; self._claimed_by_step={}; self._claimed_sessions={}; self._receipts=set(); self._active_by_session={}; self._claimed_slices=[]; self.accepted_stale=0; self.rejected_stale=0; self.accepted_stale_weight=0.0; self.received=0; self.rejected=0; self.initial_loss=None; self.last_loss=None; self.task_config={}
+  self._round_results={}; self._claimed_by_step={}; self._claimed_sessions={}; self._receipts=set(); self._active_by_session={}; self._claimed_slices=[]; self.accepted_stale=0; self.rejected_stale=0; self.accepted_stale_weight=0.0; self.received=0; self.rejected=0; self.initial_loss=None; self.last_loss=None; self.task_config={}; self.inference=InferenceScheduler(lease_seconds=lease_seconds)
   self.app=FastAPI(title='CrowdTensor transport v0.1'); self._routes()
  def _locked(self, function):
   @functools.wraps(function)
@@ -40,7 +42,7 @@ class HttpTransportServer:
   @self.app.post('/v1/nodes/register')
   @self._locked
   async def register(body: dict, authorization: str|None=Header(default=None)):
-   self._auth(authorization); sid=hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()[:24]; self.sessions[sid]=body; self.workers[sid]=body.get('island_id',sid); return {'session_id':sid,'task':self.task_config}
+   self._auth(authorization); sid=hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()[:24]; self.sessions[sid]=body; self.workers[sid]=body.get('island_id',sid); self.inference.register_worker(self.workers[sid],body,datetime.now(timezone.utc)); return {'session_id':sid,'task':self.task_config}
   @self.app.post('/v1/sessions/{sid}/heartbeat')
   @self._locked
   async def heartbeat(sid, body: dict|None=None, authorization: str|None=Header(default=None)):
@@ -49,7 +51,102 @@ class HttpTransportServer:
    if body and body.get('work_id'):
     try: self.controller.heartbeat(self.workers[sid], body['work_id'])
     except (KeyError, ValueError) as exc: raise HTTPException(409,str(exc))
+   if body and body.get('task_id'):
+    try: self.inference.heartbeat(self.workers[sid], body['task_id'])
+    except (KeyError, ValueError) as exc: raise HTTPException(409,str(exc))
+   self.inference.heartbeat_worker(self.workers[sid])
    return {'ok':True}
+  @self.app.get('/v1/models')
+  async def models():
+   model=self.task_config.get('model',{}) if isinstance(self.task_config,dict) else {}
+   model_id=model.get('id',model.get('model_id','crowdtensor-inference')) if isinstance(model,dict) else str(model)
+   return {'object':'list','data':[{'id':model_id,'object':'model','owned_by':'crowdtensor'}]}
+  @self.app.post('/v1/sessions/{sid}/claim_infer')
+  @self._locked
+  async def claim_infer(sid, authorization: str|None=Header(default=None)):
+   self._auth(authorization)
+   if sid not in self.sessions: raise HTTPException(404,'unknown_session')
+   task=self.inference.claim(self.workers[sid])
+   if task is None: return {'task':None,'status':'no_work'}
+   request=task.request
+   return {'status':'work','task':{'task_id':task.task_id,'attempt':task.attempt,
+          'expires_at':task.expires_at.isoformat(),'request_id':request.request_id,
+          'model':request.model,'messages':[dict(x) for x in request.messages],
+          'max_tokens':request.max_tokens,'temperature':request.temperature,
+          'stream':request.stream,'metadata':dict(request.metadata)}}
+  @self.app.post('/v1/sessions/{sid}/infer_chunk')
+  @self._locked
+  async def infer_chunk(sid, body: dict, authorization: str|None=Header(default=None)):
+   self._auth(authorization)
+   if sid not in self.sessions: raise HTTPException(404,'unknown_session')
+   try:
+    self.inference.push_chunk(self.workers[sid], TokenChunk(body['request_id'], int(body['index']),
+      tuple(int(x) for x in body.get('token_ids',[])), body.get('text'), body.get('finish_reason')))
+   except (KeyError, ValueError) as exc: raise HTTPException(409,str(exc))
+   return {'ok':True}
+  @self.app.post('/v1/sessions/{sid}/infer_complete')
+  @self._locked
+  async def infer_complete(sid, body: dict, authorization: str|None=Header(default=None)):
+   self._auth(authorization)
+   if sid not in self.sessions: raise HTTPException(404,'unknown_session')
+   try: result=self.inference.complete(self.workers[sid], body['request_id'], body.get('finish_reason','stop'))
+   except (KeyError, ValueError) as exc: raise HTTPException(409,str(exc))
+   return {'ok':True,'chunks':len(result.chunks)}
+  @self.app.post('/v1/sessions/{sid}/infer_fail')
+  @self._locked
+  async def infer_fail(sid, body: dict, authorization: str|None=Header(default=None)):
+   self._auth(authorization)
+   if sid not in self.sessions: raise HTTPException(404,'unknown_session')
+   try: self.inference.fail(self.workers[sid], body['request_id'], body.get('error','worker_failure'))
+   except (KeyError, ValueError) as exc: raise HTTPException(409,str(exc))
+   return {'ok':True,'requeued':True}
+  @self.app.post('/v1/chat/completions')
+  async def chat_completions(body: dict, request: Request):
+   messages=tuple({'role':str(item.get('role','user')),'content':str(item.get('content',''))}
+                  for item in body.get('messages',[]))
+   if not messages: raise HTTPException(400,'messages_required')
+   request_id=str(body.get('request_id') or f"chatcmpl-{hashlib.sha256(os.urandom(16)).hexdigest()[:20]}")
+   infer_request=InferenceRequest(request_id,str(body.get('model','')) or 'crowdtensor-inference',messages,
+       max(1,min(int(body.get('max_tokens',16)),4096)),float(body.get('temperature',0.0)),bool(body.get('stream',False)),{})
+   with self._lock:
+    self.inference.submit(infer_request)
+   async def wait_result():
+    deadline=__import__('time').monotonic()+float(self.task_config.get('inference_timeout',120))
+    while __import__('time').monotonic()<deadline:
+     with self._lock:
+      self.inference.reap()
+      result=self.inference.get_result(request_id)
+     if result is not None: return result
+     await __import__('asyncio').sleep(0.01)
+    raise HTTPException(504,'inference_timeout')
+   if not infer_request.stream:
+    result=await wait_result()
+    text=''.join(chunk.text or '' for chunk in result.chunks)
+    return {'id':request_id,'object':'chat.completion','model':infer_request.model,
+            'choices':[{'index':0,'message':{'role':'assistant','content':text},'finish_reason':result.finish_reason}],
+            'usage':{'prompt_tokens':0,'completion_tokens':len(result.chunks),'total_tokens':len(result.chunks)}}
+   from fastapi.responses import StreamingResponse
+   async def events():
+    next_index=0; observed_attempt=0; deadline=__import__('time').monotonic()+float(self.task_config.get('inference_timeout',120))
+    while __import__('time').monotonic()<deadline:
+     with self._lock:
+      self.inference.reap(); result=self.inference.get_result(request_id); chunks=self.inference.get_chunks(request_id)
+      task=self.inference.tasks.get(request_id)
+      if task is not None and task.attempt != observed_attempt:
+       observed_attempt=task.attempt; next_index=0
+     while next_index<len(chunks):
+      chunk=chunks[next_index]; next_index+=1
+      payload={'id':request_id,'object':'chat.completion.chunk','model':infer_request.model,
+               'choices':[{'index':0,'delta':({'content':chunk.text} if chunk.text else {}),
+                           'finish_reason':chunk.finish_reason}]}
+      yield 'data: '+json.dumps(payload,separators=(',',':'))+'\n\n'
+     if result is not None:
+      finish={'id':request_id,'object':'chat.completion.chunk','model':infer_request.model,
+              'choices':[{'index':0,'delta':{},'finish_reason':result.finish_reason}]}
+      yield 'data: '+json.dumps(finish,separators=(',',':'))+'\n\n'; yield 'data: [DONE]\n\n'; return
+     await __import__('asyncio').sleep(0.01)
+    yield 'data: '+json.dumps({'error':{'message':'inference_timeout','type':'timeout'}})+'\n\n'
+   return StreamingResponse(events(),media_type='text/event-stream',headers={'Cache-Control':'no-cache'})
   @self.app.post('/v1/sessions/{sid}/claim')
   @self._locked
   async def claim(sid, authorization: str|None=Header(default=None)):
