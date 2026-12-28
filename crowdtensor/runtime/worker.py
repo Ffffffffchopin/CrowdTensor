@@ -1,4 +1,34 @@
 from __future__ import annotations
 def run_worker(args):
+    import httpx
     from .invite import decode_invite
-    print('worker runtime scaffold; url=',decode_invite(args.invite)['url'])
+    data=decode_invite(args.invite); c=httpx.Client(base_url=data['url'],headers={'Authorization':f"Bearer {data['token']}"})
+    import uuid
+    from datetime import datetime
+    from pathlib import Path
+    from ..backends.torch_tiny import TinyTorchAdapter
+    from ..core.contracts import ArtifactRef, CheckpointRef, ComputeIsland, DataSlice, ModelSpec, WorkUnit
+    out=Path(args.work_dir or './crowdtensor-worker'); out.mkdir(parents=True,exist_ok=True)
+    a=TinyTorchAdapter(); run=a.prepare(ModelSpec('tiny','local'),ComputeIsland('worker','cpu',{}));
+    sid=c.post('/v1/nodes/register',json={'island_id':f'worker-{uuid.uuid4().hex[:8]}','runtime':'cpu'}).json()['session_id']
+    max_units=max(1,int(getattr(args,'max_units',1)))
+    completed=0; idle=0
+    while completed < max_units:
+      claim=c.post(f'/v1/sessions/{sid}/claim').json()
+      if claim.get('status')!='work':
+        if claim.get('status')=='complete': return
+        idle += 1
+        if idle > 2000: raise RuntimeError('claim_timeout')
+        import time; time.sleep(0.01)
+        continue
+      idle=0
+      w=claim['work']; ds=w['data_slice']; base=out/'base.ctpack'
+      r=c.get('/v1/artifacts/base'); r.raise_for_status(); base.write_bytes(r.content)
+      a.sync_checkpoint(run,base)
+      ref=ArtifactRef('base',str(base),base.stat().st_size,'0'*64,'raw_fp32',0,1); cp=CheckpointRef(w['base_checkpoint'],w['base_step'],ref)
+      work=WorkUnit(w['work_id'],'p','elastic_delta',cp,w['base_step'],DataSlice(ds['dataset_id'],ds['revision'],ds['shard_id'],ds['start'],ds['end'],ds['cursor'],ds['seed']),w['inner_steps'],w['generation'],datetime.fromisoformat(w['expires_at']))
+      delta=a.run_local_steps(run,work,out,codec=args.codec); blob=(out/f'{work.work_id}.ctpack').read_bytes(); aid=delta.artifact.artifact_id
+      digest=__import__('hashlib').sha256(blob).hexdigest()
+      c.post('/v1/artifacts/init',json={'artifact_id':aid,'byte_length':len(blob),'sha256':digest,'chunk_size':len(blob)}).raise_for_status(); c.put(f'/v1/artifacts/{aid}/chunks/0',content=blob,headers={'X-Chunk-SHA256':digest}).raise_for_status(); c.post(f'/v1/artifacts/{aid}/finalize').raise_for_status()
+      c.post(f'/v1/sessions/{sid}/submit',json={'work_id':work.work_id,'receipt_id':work.work_id,'artifact':{'artifact_id':aid},'metrics':{'loss_start':delta.loss_start,'loss_end':delta.loss_end,'grad_norm':delta.grad_norm,'samples_processed':delta.samples_processed}}).raise_for_status()
+      completed += 1

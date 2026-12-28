@@ -5,12 +5,27 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from .local import LocalFilesystemArtifactPlane
 from ..core.controller import Controller
 from ..core.contracts import DeltaSyncConfig, ArtifactRef, CheckpointRef
+from ..core.lineage import Lineage
 from ..aggregation.streaming_aggregator import StreamingDeltaAggregator
 from pathlib import Path
+from datetime import datetime, timezone
 class HttpTransportServer:
- def __init__(self, root, invite_token, checkpoint_path=None):
-  self.token=invite_token; self.artifacts=LocalFilesystemArtifactPlane(root); self.sessions={}; self.workers={}; self.pending=[]; self.checkpoint_path=Path(checkpoint_path) if checkpoint_path else None; self.controller=Controller(DeltaSyncConfig()); self.app=FastAPI(title='CrowdTensor transport v0.1'); self._routes()
- def save_state(self): self.controller.save_state(self.artifacts.root/'session_state.json')
+ def __init__(self, root, invite_token, checkpoint_path=None, *, max_rounds=0, expected_workers=1):
+  self.token=invite_token; self.artifacts=LocalFilesystemArtifactPlane(root); self.sessions={}; self.workers={}; self.pending=[]
+  self.checkpoint_path=Path(checkpoint_path) if checkpoint_path else None; self.controller=Controller(DeltaSyncConfig())
+  self.max_rounds=max_rounds; self.expected_workers=expected_workers; self.runtime=None
+  self.lineage=Lineage(self.artifacts.root/'lineage.json')
+  if self.checkpoint_path and not self.lineage.latest:
+   data=self.checkpoint_path.read_bytes()
+   self.lineage.append(CheckpointRef('checkpoint-0',0,ArtifactRef('base',str(self.checkpoint_path),len(data),hashlib.sha256(data).hexdigest(),'raw_fp32',0,1)))
+  self._round_results={}; self._claimed_by_step={}; self._receipts=set(); self._active_by_session={}; self._claimed_slices=[]; self.received=0; self.rejected=0; self.initial_loss=None; self.last_loss=None
+  self.app=FastAPI(title='CrowdTensor transport v0.1'); self._routes()
+ def save_state(self):
+  self.controller.save_state(self.artifacts.root/'session_state.json')
+  state=json.loads((self.artifacts.root/'session_state.json').read_text())
+  state['lineage_length']=len(self.lineage._items)
+  state['claimed_slices']=self._claimed_slices
+  (self.artifacts.root/'session_state.json').write_text(json.dumps(state,sort_keys=True))
  def _auth(self, authorization):
   if authorization != f'Bearer {self.token}': raise HTTPException(401,'invalid_token')
  def _routes(self):
@@ -28,7 +43,20 @@ class HttpTransportServer:
    if sid not in self.sessions: raise HTTPException(404,'unknown_session')
    if self.checkpoint_path is None: return {'work':None,'status':'no_work'}
    if sid not in self.workers: raise HTTPException(404,'unknown_session')
+   if self.max_rounds and self.controller.current_step >= self.max_rounds: return {'work':None,'status':'complete','step':self.controller.current_step}
+   if sid in self._active_by_session: return {'work':None,'status':'busy'}
+   if self._claimed_by_step.get(self.controller.current_step, 0) >= self.expected_workers:
+    return {'work':None,'status':'waiting','step':self.controller.current_step}
+   lost=self.controller.reclaim(datetime.now(timezone.utc))
+   for lost_work in lost:
+    for session_id, active_work_id in list(self._active_by_session.items()):
+     if active_work_id == lost_work.work_id:
+      self._active_by_session.pop(session_id,None)
+      self._claimed_by_step[lost_work.base_step]=max(0,self._claimed_by_step.get(lost_work.base_step,1)-1)
    work=self.controller.claim(self.workers[sid], self._checkpoint_ref())
+   self._active_by_session[sid]=work.work_id
+   self._claimed_by_step[self.controller.current_step]=self._claimed_by_step.get(self.controller.current_step,0)+1
+   self._claimed_slices.append((work.work_id,work.base_step,work.data_slice.start,work.data_slice.end))
    self.pending.append(work.work_id)
    return {'status':'work','work':self._work_dict(work)}
   @self.app.post('/v1/sessions/{sid}/submit')
@@ -36,18 +64,43 @@ class HttpTransportServer:
    self._auth(authorization)
    if sid not in self.sessions: raise HTTPException(404,'unknown_session')
    if 'artifact' not in body or 'work_id' not in body: raise HTTPException(400,'invalid_result_metadata')
+   receipt=body.get('receipt_id',body['work_id'])
+   if receipt in self._receipts: raise HTTPException(409,'duplicate_receipt')
    lease=self.controller.leases.get(body['work_id'])
    if lease is None: raise HTTPException(409,'unknown_work')
+   if self._active_by_session.get(sid) != body['work_id']: raise HTTPException(409,'worker_work_mismatch')
    aid=body['artifact'].get('artifact_id'); artifact_path=self.artifacts.root/aid/'artifact.bin'
    if not artifact_path.exists(): raise HTTPException(400,'missing_artifact')
+   self._receipts.add(receipt); self.received += 1
+   self._active_by_session.pop(sid,None)
+   metrics=body.get('metrics',{})
+   if metrics.get('loss_start') is not None and self.initial_loss is None: self.initial_loss=float(metrics['loss_start'])
+   if metrics.get('loss_end') is not None: self.last_loss=float(metrics['loss_end'])
+   base_step=lease.work.base_step
+   results=self._round_results.setdefault(base_step,[])
+   results.append((body['work_id'],artifact_path,body.get('metrics',{})))
    self.pending=[x for x in self.pending if x != body['work_id']]
+   expected=self.expected_workers
+   if len(results) < expected:
+    return {'accepted':True,'pending':True,'receipt_id':receipt,'step':self.controller.current_step}
    out=self.artifacts.root/f'checkpoint_{self.controller.current_step+1}.ctpack'; state=self.artifacts.root/f'outer_state_{self.controller.current_step+1}.ctpack'
-   StreamingDeltaAggregator(self.controller.config).execute(self.checkpoint_path,None,[artifact_path],out,state)
+   previous_state=self.artifacts.root/f'outer_state_{self.controller.current_step}.ctpack'
+   aggregate=StreamingDeltaAggregator(self.controller.config).execute(self.checkpoint_path,previous_state if previous_state.exists() else None,[p for _,p,_ in results],out,state,inputs_are_pseudo_grad=True)
    self.checkpoint_path=out; self.controller.current_step += 1
-   return {'accepted':True,'receipt_id':body.get('receipt_id','unbound'),'step':self.controller.current_step,'checkpoint':str(out)}
+   # Keep the stable download alias so workers can reuse the same control-plane
+   # contract while the checkpoint lineage advances.
+   alias=self.artifacts.root/'base'/'artifact.bin'; alias.parent.mkdir(parents=True,exist_ok=True)
+   alias.write_bytes(out.read_bytes())
+   parent=self.lineage.latest['checkpoint_id'] if self.lineage.latest else None
+   self.lineage.append(CheckpointRef(f'checkpoint-{self.controller.current_step}',self.controller.current_step,aggregate.artifact,parent_id=parent,outer_state_artifact=aggregate.outer_state_artifact))
+   for work_id,_,_ in results: self.controller.leases.pop(work_id,None)
+   self._round_results.pop(base_step,None); self._claimed_by_step.pop(base_step,None); self.save_state()
+   if self.max_rounds and self.controller.current_step >= self.max_rounds and self.runtime is not None:
+    self.runtime.should_exit=True
+   return {'accepted':True,'pending':False,'receipt_id':receipt,'step':self.controller.current_step,'checkpoint':str(out)}
   @self.app.get('/v1/project/status')
   async def project_status(authorization: str|None=Header(default=None)):
-   self._auth(authorization); return {'step':self.controller.current_step,'generation':0,'active_islands':len(self.sessions),'received':0,'rejected':0}
+   self._auth(authorization); return {'step':self.controller.current_step,'generation':0,'active_islands':len(self.sessions),'received':self.received,'rejected':self.rejected,'pending':sum(len(x) for x in self._round_results.values()),'checkpoint':str(self.checkpoint_path) if self.checkpoint_path else None,'lineage_length':len(self.lineage._items),'claimed_slices':self._claimed_slices,'initial_loss':self.initial_loss,'last_loss':self.last_loss}
   @self.app.post('/v1/artifacts/init')
   async def init_artifact(body: dict, authorization: str|None=Header(default=None)):
    self._auth(authorization); self.artifacts.begin_upload(body['artifact_id'],byte_length=body['byte_length'],sha256=body['sha256'],chunk_size=body['chunk_size']); return {'ok':True}
@@ -61,35 +114,25 @@ class HttpTransportServer:
   @self.app.get('/v1/artifacts/{aid}/status')
   async def artifact_status(aid,authorization: str|None=Header(default=None)):
    self._auth(authorization); return {'chunks':sorted(self.artifacts.resume_upload(aid))}
+  @self.app.post('/v1/artifacts/{aid}/finalize')
+  async def finalize_artifact(aid,authorization: str|None=Header(default=None)):
+   self._auth(authorization)
+   try: return {'path':str(self.artifacts.finalize_upload(aid))}
+   except (ValueError, FileNotFoundError) as e: raise HTTPException(400,str(e))
+  @self.app.get('/v1/artifacts/{aid}')
+  async def download_artifact(aid, request: Request, authorization: str|None=Header(default=None)):
+   self._auth(authorization); path=self.artifacts.root/aid/'artifact.bin'
+   if not path.exists(): raise HTTPException(404,'unknown_artifact')
+   size=path.stat().st_size; rng=request.headers.get('range'); start=0; end=size
+   if rng and rng.startswith('bytes='):
+    raw=rng[6:].split('-',1); start=int(raw[0] or 0); end=int(raw[1])+1 if len(raw)>1 and raw[1] else size
+    if start<0 or start>=size or end<=start: raise HTTPException(416,'invalid_range')
+   with path.open('rb') as f: f.seek(start); data=f.read(end-start)
+   headers={'Accept-Ranges':'bytes','Content-Length':str(len(data))}
+   if rng: headers['Content-Range']=f'bytes {start}-{start+len(data)-1}/{size}'
+   return Response(data,status_code=206 if rng else 200,headers=headers)
  def _checkpoint_ref(self):
   data=self.checkpoint_path.read_bytes(); return CheckpointRef('c0',self.controller.current_step,ArtifactRef('base',str(self.checkpoint_path),len(data),hashlib.sha256(data).hexdigest(),'raw_fp32',0,1))
  @staticmethod
  def _work_dict(w):
   return {'work_id':w.work_id,'base_step':w.base_step,'generation':w.generation,'inner_steps':w.inner_steps,'expires_at':w.expires_at.isoformat(),'data_slice':{'dataset_id':w.data_slice.dataset_id,'revision':w.data_slice.revision,'shard_id':w.data_slice.shard_id,'start':w.data_slice.start,'end':w.data_slice.end,'cursor':w.data_slice.cursor,'seed':w.data_slice.seed},'base_checkpoint':w.base_checkpoint.checkpoint_id}
-  @self.app.post('/v1/artifacts/init')
-  async def init(body: dict, authorization: str|None=Header(default=None)):
-   self._auth(authorization); self.artifacts.begin_upload(body['artifact_id'],byte_length=body['byte_length'],sha256=body['sha256'],chunk_size=body['chunk_size']); return {'ok':True}
-  @self.app.put('/v1/artifacts/{aid}/chunks/{index}')
-  async def chunk(aid,index,request: Request, authorization: str|None=Header(default=None), x_chunk_sha256: str|None=Header(default=None)):
-   self._auth(authorization); index=int(index); data=await request.body()
-   if not x_chunk_sha256: raise HTTPException(400,'missing_chunk_hash')
-   try: self.artifacts.upload_chunk(aid,index,data,x_chunk_sha256)
-   except ValueError as e: raise HTTPException(400,str(e))
-   return {'ok':True}
-  @self.app.get('/v1/artifacts/{aid}/status')
-  async def status(aid,authorization: str|None=Header(default=None)):
-   self._auth(authorization); return {'chunks':sorted(self.artifacts.resume_upload(aid))}
-  @self.app.post('/v1/artifacts/{aid}/finalize')
-  async def finalize(aid,authorization: str|None=Header(default=None)):
-   self._auth(authorization)
-   try: return {'path':str(self.artifacts.finalize_upload(aid))}
-   except ValueError as e: raise HTTPException(400,str(e))
-  @self.app.get('/v1/artifacts/{aid}')
-  async def download(aid, request: Request, authorization: str|None=Header(default=None)):
-   self._auth(authorization); path=self.artifacts.root/aid/'artifact.bin'; size=path.stat().st_size; rng=request.headers.get('range')
-   start,end=0,size
-   if rng and rng.startswith('bytes='):
-    a,b=rng[6:].split('-'); start=int(a); end=int(b)+1 if b else size
-   with path.open('rb') as f: f.seek(start); data=f.read(end-start)
-   return Response(data,status_code=206 if rng else 200,headers={'Content-Range':f'bytes {start}-{end-1}/{size}'})
-  

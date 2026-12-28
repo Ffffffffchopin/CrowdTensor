@@ -8,13 +8,15 @@ from ..core.contracts import ArtifactRef, CheckpointRef, DeltaSyncConfig
 
 class StreamingDeltaAggregator:
     def __init__(self, config: DeltaSyncConfig): self.config=config
-    def execute(self, base_ckpt_path, outer_state_path, delta_paths, out_ckpt_path, out_state_path, *, weights=None):
+    def execute(self, base_ckpt_path, outer_state_path, delta_paths, out_ckpt_path, out_state_path, *, weights=None, inputs_are_pseudo_grad=False):
         base=CTPackReader(base_ckpt_path); states=CTPackReader(outer_state_path) if outer_state_path and Path(outer_state_path).exists() else None
         deltas=[CTPackReader(p) for p in delta_paths]; weights=weights or [1.0]*len(deltas); wsum=sum(weights)
         out=CTPackWriter(out_ckpt_path); state_out=CTPackWriter(out_state_path)
         for key in base.list_keys():
             b=base.read_tensor(key).astype(np.float32); g=[]
-            for reader,weight in zip(deltas,weights): g.append((b-reader.read_tensor(key).astype(np.float32))*weight/wsum)
+            for reader,weight in zip(deltas,weights):
+                value=reader.read_tensor(key).astype(np.float32)
+                g.append((value if inputs_are_pseudo_grad else (b-value))*weight/wsum)
             grad=sum(g, np.zeros_like(b)); old=states.read_tensor(key).astype(np.float32) if states and key in states.list_keys() else np.zeros_like(b)
             v=self.config.outer_momentum*old+grad
             update=grad if self.config.algorithm=="fedavg" else grad+self.config.outer_momentum*v
