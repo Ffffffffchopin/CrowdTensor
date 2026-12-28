@@ -1,0 +1,9 @@
+from __future__ import annotations
+from pathlib import Path
+from typing import Protocol
+from ..core.contracts import DeltaArtifact, ModelSpec, WorkUnit, ComputeIsland
+class PreparedRun: pass
+class TrainingAdapter(Protocol):
+    def prepare(self, model_spec: ModelSpec, island: ComputeIsland) -> PreparedRun: ...
+    def sync_checkpoint(self, run: PreparedRun, checkpoint_path: Path, *, reset_inner_optimizer: bool = False) -> None: ...
+    def run_local_steps(self, run: PreparedRun, work: WorkUnit, output_dir: Path, *, codec: str = "int8_blockwise") -> DeltaArtifact: ...

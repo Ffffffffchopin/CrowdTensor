@@ -1,6 +1,6 @@
 """Pure-Python admission and weighting policy; tensor math belongs elsewhere."""
 from __future__ import annotations
-from .v01_contracts import AggregatePlan, DeltaArtifact, DeltaSyncConfig
+from .contracts import AggregatePlan, DeltaArtifact, DeltaSyncConfig
 
 def make_plan(current_step: int, updates: list[DeltaArtifact], config: DeltaSyncConfig) -> AggregatePlan:
     accepted, rejected, weights = [], [], []

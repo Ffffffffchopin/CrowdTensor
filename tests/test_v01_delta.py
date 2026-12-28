@@ -1,7 +1,7 @@
 from pathlib import Path
 from crowdtensor.aggregation.streaming import Int8BlockwiseCodec, aggregate_vectors
 from crowdtensor.core.delta_policy import make_plan
-from crowdtensor.core.v01_contracts import ArtifactRef, CheckpointRef, DataSlice, DeltaArtifact, DeltaSyncConfig
+from crowdtensor.core.contracts import ArtifactRef, CheckpointRef, DataSlice, DeltaArtifact, DeltaSyncConfig
 from datetime import datetime, timezone
 
 def artifact(name="a"):
