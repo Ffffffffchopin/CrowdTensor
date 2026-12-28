@@ -91,6 +91,12 @@ class HttpTransportServer:
    if sid not in self.sessions: raise HTTPException(404,'unknown_session')
    try: result=self.inference.complete(self.workers[sid], body['request_id'], body.get('finish_reason','stop'))
    except (KeyError, ValueError) as exc: raise HTTPException(409,str(exc))
+   for key in ('wan_round_trips','proposed_tokens','accepted_tokens'):
+    if key in body.get('metrics',{}):
+     self.inference_metrics[key] += int(body['metrics'][key])
+   if body.get('metrics',{}).get('proposed_tokens'):
+    proposed=int(body['metrics']['proposed_tokens']); accepted=int(body['metrics'].get('accepted_tokens',0))
+    self.inference_metrics['acceptance_rate']=accepted/proposed if proposed else 0.0
    return {'ok':True,'chunks':len(result.chunks)}
   @self.app.post('/v1/sessions/{sid}/verify_draft')
   @self._locked
@@ -119,8 +125,12 @@ class HttpTransportServer:
                   for item in body.get('messages',[]))
    if not messages: raise HTTPException(400,'messages_required')
    request_id=str(body.get('request_id') or f"chatcmpl-{hashlib.sha256(os.urandom(16)).hexdigest()[:20]}")
+   metadata={}
+   speculative_k=max(0,int(self.task_config.get('speculative_k',0)))
+   if speculative_k:
+    metadata={'kind':'speculative_chat','speculative_k':speculative_k}
    infer_request=InferenceRequest(request_id,str(body.get('model','')) or 'crowdtensor-inference',messages,
-       max(1,min(int(body.get('max_tokens',16)),4096)),float(body.get('temperature',0.0)),bool(body.get('stream',False)),{})
+       max(1,min(int(body.get('max_tokens',16)),4096)),float(body.get('temperature',0.0)),bool(body.get('stream',False)),metadata)
    with self._lock:
     self.inference.submit(infer_request)
    async def wait_result():

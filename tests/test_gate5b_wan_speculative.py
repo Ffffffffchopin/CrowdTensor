@@ -6,6 +6,9 @@ import math
 import os
 import pathlib
 import random
+import shutil
+import subprocess
+import sys
 import threading
 import time
 
@@ -120,6 +123,115 @@ def test_hf_compact_target_verification_and_vocab_guard(tmp_path: pathlib.Path):
         assert "draft_distributions_required" in str(exc)
     else:
         raise AssertionError("random verification accepted incomplete draft distribution")
+
+
+def test_heterogeneous_hf_draft_target_rejects_and_matches_target_argmax(tmp_path: pathlib.Path):
+    """A real 1-layer draft and 2-layer target use only the compact response.
+
+    The target-side argmax sequence is computed independently from the compact
+    response, so this test covers both the rejection/correction path and the
+    token-exact greedy contract rather than merely checking response shape.
+    """
+    import torch
+    from transformers import GPT2Config, GPT2LMHeadModel
+    from crowdtensor.backends.hf_infer import HfCausalInferenceAdapter
+    from test_gate4_hf_peft_diloco import _make_fixture
+
+    draft_root = tmp_path / "draft"
+    draft_root.mkdir(parents=True)
+    draft_dir, _, _ = _make_fixture(draft_root)
+    target_dir = tmp_path / "target"
+    target_dir.mkdir()
+    config = GPT2Config(vocab_size=32, n_embd=16, n_layer=2, n_head=2,
+                        n_positions=32, n_ctx=32, bos_token_id=1, eos_token_id=2,
+                        pad_token_id=3)
+    torch.manual_seed(20261229)
+    GPT2LMHeadModel(config).save_pretrained(target_dir)
+    for source in draft_dir.glob("tokenizer*"):
+        shutil.copy2(source, target_dir / source.name)
+    for source in draft_dir.glob("special_tokens_map.json"):
+        shutil.copy2(source, target_dir / source.name)
+
+    adapter = HfCausalInferenceAdapter()
+    draft_run = adapter.prepare(ModelSpec(str(draft_dir), "", metadata={"tokenizer_path": str(draft_dir)}),
+                                ComputeIsland("draft", "cpu", {}))
+    target_run = adapter.prepare(ModelSpec(str(target_dir), "", metadata={"tokenizer_path": str(target_dir)}),
+                                 ComputeIsland("target", "cpu", {}))
+    prefix = [1, 4]
+    proposal = adapter.propose_draft(draft_run, prefix, 4)
+    draft_ids = list(proposal.token_ids)
+    assert len(draft_ids) == 4 and draft_run.model.config.n_layer == 1
+    assert target_run.model.config.n_layer == 2
+
+    with torch.no_grad():
+        sequence = torch.tensor([prefix + draft_ids], dtype=torch.long)
+        rows = target_run.model(input_ids=sequence).logits[0][len(prefix)-1:len(prefix)+len(draft_ids)]
+        first_target = int(torch.argmax(rows[0]).item())
+    if draft_ids[0] == first_target:
+        draft_ids[0] = (first_target + 1) % target_run.model.config.vocab_size
+
+    response = adapter.verify_draft_compact(target_run, prefix, draft_ids, temperature=0.0)
+    assert response.rejected_at is not None
+    assert response.accepted_count < len(draft_ids)
+
+    with torch.no_grad():
+        sequence = torch.tensor([prefix + draft_ids], dtype=torch.long)
+        rows = target_run.model(input_ids=sequence).logits[0][len(prefix)-1:len(prefix)+len(draft_ids)+1]
+        target_ids = [int(torch.argmax(row).item()) for row in rows]
+    expected = greedy_verify(draft_ids, target_ids[:-1], target_ids[-1]).compact()
+    assert response == expected
+    wire = encode_compact_response(response)
+    assert len(wire) < 512 and b"probabilities" not in wire
+    print({"draft_layers": 1, "target_layers": 2, "accepted_count": response.accepted_count,
+           "rejected_at": response.rejected_at, "response_bytes": len(wire)})
+
+
+def test_speculative_chat_sse_is_connected_to_host_worker(tmp_path: pathlib.Path):
+    """Configured speculative chat uses the compact worker path and OpenAI SSE."""
+    import httpx
+    from test_gate4_hf_peft_diloco import _make_fixture
+    from test_gate5a_inference_gateway import _free_port, _start_host, _env
+
+    fixture_root = tmp_path / "fixture"
+    fixture_root.mkdir(parents=True)
+    model_dir, _, fixture = _make_fixture(fixture_root)
+    config = json.loads(fixture.read_text())
+    config.update({"mode": "infer", "inference_backend": "hf_infer", "speculative_k": 2,
+                   "inference_timeout": 60, "model": {"id": str(model_dir), "revision": ""}})
+    task = tmp_path / "speculative.json"
+    task.write_text(json.dumps(config))
+    host, token = _start_host(tmp_path / "host", task, _free_port())
+    worker = subprocess.Popen([sys.executable, "-m", "crowdtensor.cli", "join", token,
+                               "--work-dir", str(tmp_path / "worker"), "--max-units", "1"],
+                              cwd=pathlib.Path(__file__).parents[1], env=_env(),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        from crowdtensor.runtime.invite import decode_invite
+        invite = decode_invite(token)
+        with httpx.Client(base_url=invite["url"], timeout=60) as client:
+            response = client.post("/v1/chat/completions", json={
+                "model": str(model_dir), "messages": [{"role": "user", "content": "hello"}],
+                "max_tokens": 4, "temperature": 0.0, "stream": True})
+            assert response.status_code == 200, response.text
+            lines = [line for line in response.text.splitlines() if line.startswith("data:")]
+            assert lines[-1] == "data: [DONE]"
+            chunks = [json.loads(line[5:].strip()) for line in lines[:-1]]
+            assert len(chunks) >= 2
+            assert all(item["object"] == "chat.completion.chunk" for item in chunks)
+            status = client.get("/v1/project/status", headers={"Authorization": f"Bearer {invite['token']}"})
+            assert status.status_code == 200
+            metrics = status.json()["inference"]
+            assert metrics["wan_round_trips"] >= 1
+            assert metrics["proposed_tokens"] >= metrics["accepted_tokens"] > 0
+            print({"sse_chunks": len(chunks), "wan_round_trips": metrics["wan_round_trips"],
+                   "proposed_tokens": metrics["proposed_tokens"],
+                   "accepted_tokens": metrics["accepted_tokens"]})
+        assert worker.wait(timeout=60) == 0
+    finally:
+        if worker.poll() is None:
+            worker.kill(); worker.wait()
+        if host.poll() is None:
+            host.kill(); host.wait()
 
 
 def test_real_hf_target_worker_compact_verify_over_http(tmp_path: pathlib.Path):

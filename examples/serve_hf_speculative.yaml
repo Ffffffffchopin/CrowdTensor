@@ -1,0 +1,8 @@
+mode: infer
+inference_backend: hf_infer
+model:
+  id: /path/to/local-causal-lm
+  revision: local
+tokenizer_path: /path/to/local-causal-lm
+speculative_k: 4
+inference_timeout: 120

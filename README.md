@@ -1,167 +1,133 @@
 # CrowdTensor
 
-**Train a model together, one bounded contribution at a time.**
+**Collaborative training and inference over intermittent, heterogeneous compute.**
 
-CrowdTensor is a training-first coordination layer for intermittent CPU and GPU
-contributors. A participant can complete a small Work Unit, disconnect, and let
-the next participant continue from the last committed checkpoint.
+CrowdTensor is a framework-neutral control plane for contributors who can
+offer a short CPU/GPU work window but cannot promise a permanent cluster. A
+session operator owns the run; contributors join outbound, receive bounded
+work, and disconnect safely. The core is training-first, with an OpenAI-shaped
+inference gateway built on the same session and artifact protocols.
 
-The [Commons 3B public pilot brief](docs/commons-public-pilot.md) turns that
-mechanism into one community objective. People can contribute compute, submit
-reviewable data, or audit the public evidence; the pilot is a launch candidate,
-not yet an open-enrollment claim.
+## Why It Exists
 
-CrowdTensor owns the parts that upstream trainers do not:
+Stable clusters already have excellent executors: Transformers, PEFT, FSDP2,
+DeepSpeed, vLLM, SGLang, llama.cpp, and Ollama. CrowdTensor owns the parts
+those libraries do not: Work Units, data slices, leases, checkpoint lineage,
+stale-update fencing, resumable artifacts, contribution receipts, and a simple
+host/join workflow.
 
-- Work Units and capability-aware placement;
-- checkpoint lineage, restart, and stale-worker fencing;
-- validation and exactly-once contribution receipts;
-- a small operator/contributor workflow;
-- model, provider, backend, and optimization plugin boundaries.
+```text
+                 CrowdTensor session host
+       Work Units | leases | lineage | validation | API gateway
+                              |
+          outbound HTTP control + resumable binary artifacts
+          /                    |                         \
+   CPU contributor      GPU contributor              hosted runtime
+   HF/PEFT adapter      FSDP/PEFT adapter            upstream adapter
 
-Transformers, PEFT, Accelerate, PyTorch FSDP2, and DeepSpeed remain responsible
-for model execution and kernels. CrowdTensor does not maintain a second trainer
-or require a project-hosted global Coordinator.
-
-## Two Explicit Modes
-
-- `elastic_delta`: intermittent contributors perform bounded PEFT/delta work.
-  Progress waits safely when no eligible contributor is online.
-- `stable_sharded`: a stable rank group runs an upstream FSDP2/DeepSpeed-style
-  trainer. Losing a rank restarts the whole group from a committed checkpoint.
-
-The modes are never silently substituted for one another.
-
-## Quick Start
-
-```bash
-python -m pip install -e '.[dev]'
-
-crowdtensor train init ./training-project \
-  --model Qwen/Qwen2.5-7B-Instruct \
-  --model-revision a09a35458c702b33eeacc393d103063234e8bc28 \
-  --dataset openai/gsm8k \
-  --dataset-revision 740312add88f781978c0658806c59bc2815b9866 \
-  --model-adapter qwen2_lora_v1
-
-crowdtensor train inspect ./training-project
-crowdtensor train backends
-crowdtensor adapters list
+  Tier 1: CrowdTensor control plane and weak-network protocol
+  Tier 2: upstream execution inside each Compute Island
+          Transformers / PEFT / FSDP2 / DeepSpeed / vLLM / SGLang /
+          llama.cpp / Ollama
 ```
 
-Run a bounded local Volunteer PEFT session in two terminals:
+Intermittent training uses `elastic_delta`: each contributor performs bounded
+local work and returns `pseudo_grad = w_base - w_final`. `stable_sharded` is a
+separate upstream collective mode and is never silently substituted when a
+worker disappears.
+
+## 60-Second CPU Quickstart
+
+Install the tiny default surface plus the local server and CPU backend:
 
 ```bash
-# Operator terminal
-crowdtensor volunteer campaign create-local ./campaign --target-rounds 1
-crowdtensor train run ./operator --campaign-dir ./campaign
-
-# Contributor terminal
-crowdtensor train join ./contributor \
-  --invite ./campaign/.private/volunteer_invite.json \
-  --device cpu --max-work-units 1
+python -m pip install -e '.[dev,server,aggregation,torch]'
 ```
 
-Remote contributors use HTTPS plus a one-time code. Step, download, timeout,
-and Work-Unit limits remain explicit. See the [quickstart](docs/quickstart.md).
-
-Choose a community lane:
-
-- [Run compute](docs/commons-public-pilot.md#compute) for one bounded native Work Unit;
-- [Propose a Data Pack](https://github.com/Ffffffffchopin/CrowdTensor/issues/new?template=data_pack.yml) for reviewed, licensed training data;
-- [Review a Campaign artifact](https://github.com/Ffffffffchopin/CrowdTensor/issues/new?template=campaign_review.yml) for reproducibility, evaluation, or safety checks.
-
-## Status
-
-`0.3.0a1` is the current Training Architecture v2 alpha. The v2 core and both
-backend modes are implemented. Tests cover
-concurrent elastic leases, heartbeat renewal, expiry and generation fencing,
-restart-safe lineage, exactly-once receipts, real CPU PEFT work, and a real
-two-rank CPU FSDP2 checkpoint/restart gate. A controlled 3B `elastic_delta`
-CUDA gate is also complete; CUDA stable-sharded and independently administered
-physical multi-host validation remain separate milestones.
-
-Retained Qwen2.5-7B GSM8K evidence completed 256 exactly-once LoRA steps across
-successive Kaggle logical worker groups and improved a bounded 128-item holdout
-from 71.875% to 74.219%. This is showcase evidence, not broad model-quality or
-statistical-significance evidence. See the [7B report](docs/qwen7b-gsm8k-elastic-showcase.md).
-
-The [Commons 3B](docs/commons-campaign.md) reference Campaign completed two
-controlled rounds across successive Kaggle logical CUDA workers: eight unique
-updates, 11,052 accepted tokens, worker expiry/reassignment, restart-safe
-lineage, and a final public export. On its 16-item held-out Data Pack, mean token
-loss fell from 0.9121 to 0.5856 (35.8%). See the
-[machine-readable evidence](docs/evidence/commons-3b-kaggle-live.json). This is
-a bounded LoRA demonstration, not physical multi-host or broad-quality proof.
-
-CrowdTensor does not claim permissionless admission, Sybil or semantic-
-poisoning resistance, privacy against an operator, GA, or an SLA.
-
-## Campaign In A Box
-
-Build one immutable contributor release and attach it to a user-owned Session:
+In terminal 1, start a session:
 
 ```bash
-python -m build
-crowdtensor release prepare ./campaign-release
-
-crowdtensor train run ./operator \
-  --campaign-dir ./campaign \
-  --release-dir ./campaign-release
+crowdtensor host --config examples/train_tiny_cpu.yaml \
+  --work-dir /tmp/ct-host --port 8765 --max-rounds 1 --expected-workers 1
 ```
 
-The Campaign website then exposes a same-origin Native Agent command. The
-installer verifies `SHA256SUMS`, performs a non-consuming hardware/download
-preflight, and executes at most one Work Unit by default. Campaign operators
-remain responsible for HTTPS, admission, model/data licensing, and backups.
-
-Community data is admitted separately through `crowdtensor train data-pack`.
-The Commons importer rejects unreviewed packs and train/evaluation overlap:
+Copy the printed `crowdtensor join ct1_...` command into terminal 2:
 
 ```bash
-crowdtensor train campaign import-commons ./commons-3b \
-  --model-dir ./models/smollm3-3b-base \
-  --train-data-pack ./packs/train \
-  --evaluation-data-pack ./packs/heldout \
-  --attest-model-source
+crowdtensor join ct1_... --work-dir /tmp/ct-worker --max-units 1
 ```
 
-## Repository Boundary
+The host writes a committed `checkpoint_1.ctpack` under its artifact
+directory. For a real HF/PEFT run, replace the paths in
+`examples/train_hf_lora.yaml`; the base model and dataset are intentionally
+not downloaded by this repository.
 
-The active source tree is intentionally small. Historical inference/P2P code,
-model-specific provider experiments, and repeated milestone scripts were
-removed from the runtime tree and remain recoverable from Git history. See the
-[archive manifest](architecture/archive-manifest.json) and
-[archive guide](docs/archive.md).
+## Inference Quickstart
 
-New functionality belongs in one of four places:
-
-- `crowdtensor/core`: framework-neutral contracts and controller state;
-- `crowdtensor/backends`: upstream numerical runtime bridges;
-- `crowdtensor/adapters`: model/provider/data compatibility;
-- a separately installed plugin.
-
-## Development
-
-The current [research study](docs/intermittent-training-study.md) examines
-task length, interrupted compute, and checkpoint recovery. Run bounded trace
-replay or real offline CPU calibration with `crowdtensor train benchmark`.
-These are research baselines, not evidence of community adoption or a new
-optimization algorithm.
+To combine existing OpenAI-compatible engines, configure
+`examples/serve_openai_proxy.yaml` and start the host and one or more workers
+with the same two commands. The host exposes:
 
 ```bash
-python scripts/check_repository.py --json
-python -m compileall -q crowdtensor tests
-python -m pytest -q
-python -m build --wheel
+curl http://127.0.0.1:8765/v1/models
+curl http://127.0.0.1:8765/v1/chat/completions \
+  -H 'content-type: application/json' \
+  -d '{"model":"local-engine-model","messages":[{"role":"user","content":"Hello"}],"stream":true}'
 ```
 
-Read the [architecture](docs/architecture.md),
-[RFC 0002](docs/rfcs/0002-training-first-architecture-v2.md),
-[stable trainer contract](docs/stable-sharded-trainer.md), and
-[contribution guide](CONTRIBUTING.md) before changing protocol behavior.
+For a local Transformers model, use `examples/serve_hf_speculative.yaml`.
+Setting `speculative_k: 4` enables the compact token proposal/verification
+path. The target keeps its vocabulary logits locally; only O(K) token IDs and
+acceptance metadata cross the control channel.
+
+## Reproducible Gates
+
+Run all gates without a CUDA device:
+
+```bash
+CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  TOKENIZERS_PARALLELISM=false python -m pytest -v tests
+```
+
+| Gate | Scope | Result |
+| --- | --- | --- |
+| 1 | Tiny PyTorch DiLoCo, restart, and CLI | Loss convergence and checkpoint recovery |
+| 2 | 150 ms chaos, chunk resume, stale fencing, failover | Completed without lineage corruption |
+| 3 | Framework-free core and CLI import boundary | Active core has no numerical/provider imports |
+| 4 | Local Transformers + PEFT LoRA, export, reload | Independent PEFT reload logits error `0.0` |
+| 5A | OpenAI JSON/SSE, proxy bridge, inference failover | Passed on local deterministic fixtures |
+| 5B | Compact speculative protocol and WAN timing model | `int8_blockwise` 3.87x prior delta compression; 117-byte verify response; 4.0x protocol RTT benchmark at 150 ms |
+
+These are bounded CPU and local-protocol gates, not a claim of production
+multi-host GPU throughput, large-model quality, or hosted accelerator
+availability. The repository does not ship model weights or datasets.
+
+## Project Shape
+
+- `crowdtensor/core`: contracts, leases, lineage, validation, and scheduling;
+- `crowdtensor/transport`: outbound HTTP control and chunked artifact transfer;
+- `crowdtensor/aggregation`: optional streaming `.ctpack` aggregation;
+- `crowdtensor/backends`: lazy HF, PEFT, TinyTorch, and OpenAI proxy bridges;
+- `crowdtensor/runtime`: host, worker, and invitation lifecycle;
+- `crowdtensor/inference`: framework-neutral speculative decoding math.
+
+Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing a protocol boundary.
+Historical experiments remain in `legacy/` and `research/`; they are not part
+of the active import path.
+
+## Roadmap
+
+1. Reproduce small real GPU island benchmarks with explicit hardware and
+   network disclosures.
+2. Add an upstream FSDP2/TorchTitan island launcher without moving model code
+   into `core`.
+3. Add S3/R2 and optional P2P artifact-plane implementations.
+4. Expand inference scheduling around existing engines and benchmark
+   heterogeneous draft/target islands.
+5. Keep Kimi/235B experiments as separately labeled research evidence, not as
+   default product claims.
 
 ## License
 
-CrowdTensor is Apache-2.0. Model and dataset licenses remain separate and must
-be reviewed by each Campaign operator.
+CrowdTensor is Apache-2.0. Model, adapter, and dataset licenses remain
+separate and must be reviewed by the session operator.

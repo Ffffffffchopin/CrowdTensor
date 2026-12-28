@@ -39,6 +39,44 @@ def run_inference_worker(client, session_id: str, task: dict, args) -> None:
                     'rejected_at':compact.rejected_at}).raise_for_status()
                 completed += 1
                 continue
+            if request.metadata.get('kind') == 'speculative_chat' and hasattr(adapter, 'propose_draft') and hasattr(adapter, 'verify_draft_compact'):
+                async def emit_speculative():
+                    prompt = adapter._prompt(run, request) if hasattr(adapter, '_prompt') else ''
+                    tokenizer = getattr(run, 'tokenizer', None)
+                    if tokenizer is None:
+                        raise RuntimeError('speculative_backend_requires_tokenizer')
+                    encoded = tokenizer(prompt, return_tensors='pt')
+                    prefix = [int(value) for value in encoded['input_ids'][0].tolist()]
+                    output_count = 0; round_trips = 0; proposed = 0; accepted = 0; index = 0
+                    k = max(1, int(request.metadata.get('speculative_k', 1)))
+                    while output_count < request.max_tokens:
+                        proposal = adapter.propose_draft(run, prefix, min(k, request.max_tokens-output_count), request.temperature)
+                        draft_ids = list(proposal.token_ids)
+                        if not draft_ids:
+                            raise RuntimeError('draft_produced_no_tokens')
+                        compact = adapter.verify_draft_compact(run, prefix, draft_ids,
+                            draft_distributions=proposal.probabilities if request.temperature > 0 else None,
+                            temperature=request.temperature, seed=output_count)
+                        token_ids = list(compact.accepted_token_ids)[:request.max_tokens-output_count]
+                        if not token_ids:
+                            raise RuntimeError('target_produced_no_tokens')
+                        round_trips += 1; proposed += len(draft_ids); accepted += compact.accepted_count
+                        for token_id in token_ids:
+                            text = tokenizer.decode([token_id], skip_special_tokens=True)
+                            client.post(f'/v1/sessions/{session_id}/heartbeat',json={'task_id':raw['task_id']}).raise_for_status()
+                            client.post(f'/v1/sessions/{session_id}/infer_chunk',json={'request_id':request.request_id,
+                                'index':index,'token_ids':[int(token_id)],'text':text,
+                                'finish_reason':'stop' if token_id == tokenizer.eos_token_id else None}).raise_for_status()
+                            index += 1; output_count += 1; prefix.append(int(token_id))
+                            if token_id == tokenizer.eos_token_id or output_count >= request.max_tokens:
+                                break
+                    return round_trips, proposed, accepted
+                round_trips, proposed, accepted = asyncio.run(emit_speculative())
+                client.post(f'/v1/sessions/{session_id}/infer_complete',json={'request_id':request.request_id,
+                    'finish_reason':'stop','metrics':{'wan_round_trips':round_trips,
+                    'proposed_tokens':proposed,'accepted_tokens':accepted}}).raise_for_status()
+                completed += 1
+                continue
             async def emit():
                 index=0
                 async for chunk in adapter.stream_generate(run,request):

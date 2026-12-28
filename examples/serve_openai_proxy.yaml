@@ -1,0 +1,9 @@
+mode: infer
+inference_backend: openai_engine
+model:
+  id: local-engine-model
+  revision: local
+engine_url: http://127.0.0.1:8000
+engine_model: local-engine-model
+engine_timeout: 120
+inference_timeout: 120

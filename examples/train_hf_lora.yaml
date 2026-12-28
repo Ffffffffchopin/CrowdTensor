@@ -1,0 +1,21 @@
+mode: train
+backend: hf_peft
+model:
+  id: /path/to/local-causal-lm
+  revision: local
+tokenizer_path: /path/to/local-causal-lm
+dataset_path: /path/to/train.jsonl
+dataset:
+  samples_per_work: 2
+inner_steps: 1
+trainable_mode: lora
+lora:
+  r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  target_modules: [q_proj, v_proj]
+quantization: none
+algorithm: decoupled_diloco
+outer_lr: 0.5
+outer_momentum: 0.5
+codec: int8_blockwise

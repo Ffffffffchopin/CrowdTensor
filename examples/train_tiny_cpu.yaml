@@ -1,0 +1,13 @@
+mode: train
+backend: torch_tiny
+model:
+  id: tiny
+  revision: local
+dataset:
+  samples_per_work: 32
+inner_steps: 2
+algorithm: diloco_nesterov
+outer_lr: 0.5
+outer_momentum: 0.5
+max_staleness: 0
+codec: int8_blockwise

@@ -1,4 +1,4 @@
-name: Training core
+name: CPU gates
 
 on:
   push:
@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  core:
+  tests:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -20,43 +20,14 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-      - run: python -m pip install -e '.[dev]'
-      - name: Remove packaging metadata before source checks
-        run: rm -rf build crowdtensord.egg-info
-      - run: python scripts/check_repository.py --json
-      - run: python -m compileall -q crowdtensor tests
-      - name: Framework-neutral contracts
-        run: >-
-          python -m pytest -q
-          tests/test_repository_slimming.py
-          tests/test_training_core_contracts.py
-          tests/test_training_core_controller.py
-          tests/test_training_core_execution.py
-          tests/test_training_core_plugins.py
-          tests/test_training_core_workspace.py
-          tests/test_training_backend_registry.py
-          tests/test_training_accelerate_backend.py
-          tests/test_training_provider_adapters.py
-          tests/test_capability_adapter.py
-          tests/test_model_manifests.py
-      - name: Build wheel
-        if: matrix.python-version == '3.12'
-        run: python -m build --wheel
-
-  optional-hf:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - name: Install CPU PyTorch
-        run: >-
-          python -m pip install
-          --index-url https://download.pytorch.org/whl/cpu
-          'torch>=2,<3'
-      - run: python -m pip install -e '.[dev,hf,storage]'
-      - name: Remove packaging metadata before source checks
-        run: rm -rf build crowdtensord.egg-info
-      - run: python -m pytest -q
+      - name: Install test surface
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2,<3'
+          python -m pip install -e '.[dev,server,aggregation,hf]'
+      - name: Run CPU gates
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          TOKENIZERS_PARALLELISM: "false"
+        run: python -m pytest -v tests

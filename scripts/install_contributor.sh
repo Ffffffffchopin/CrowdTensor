@@ -4,7 +4,7 @@ set -eu
 VERSION="0.3.0a1"
 COORDINATOR_URL="${1:-${CROWDTENSOR_COORDINATOR_URL:-}}"
 PAIRING_CODE="${2:-${CROWDTENSOR_PAIRING_CODE:-}}"
-WHEEL_NAME="crowdtensord-${VERSION}-py3-none-any.whl"
+WHEEL_NAME="crowdtensor-${VERSION}-py3-none-any.whl"
 WHEEL_URL="${CROWDTENSOR_WHEEL_URL:-${COORDINATOR_URL%/}/downloads/${WHEEL_NAME}}"
 CHECKSUMS_URL="${CROWDTENSOR_CHECKSUMS_URL:-${COORDINATOR_URL%/}/downloads/SHA256SUMS}"
 INSTALL_ROOT="${CROWDTENSOR_INSTALL_ROOT:-${HOME}/.local/share/crowdtensor}"
@@ -114,7 +114,7 @@ else
 fi
 "${VENV}/bin/python" -m pip install --disable-pip-version-check --no-cache-dir \
   --timeout "${PIP_TIMEOUT}" --retries "${PIP_RETRIES}" \
-  --constraint "${CONSTRAINTS}" "crowdtensord[hf] @ $("${VENV}/bin/python" -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().as_uri())' "${WHEEL_PATH}")"
+  --constraint "${CONSTRAINTS}" "crowdtensor[hf] @ $("${VENV}/bin/python" -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().as_uri())' "${WHEEL_PATH}")"
 
 printf '%s\n' "CrowdTensor ${VERSION} installed from a SHA-256 verified wheel."
 if [ -n "${PAIRING_CODE}" ]; then

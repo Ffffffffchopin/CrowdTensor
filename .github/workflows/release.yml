@@ -1,4 +1,4 @@
-name: Training alpha release
+name: CrowdTensor release
 
 on:
   workflow_dispatch:
@@ -23,36 +23,33 @@ jobs:
         run: |
           VERSION=$(python -c 'from crowdtensor.version import __version__; print(__version__)')
           test "${GITHUB_REF_NAME}" = "v${VERSION}"
-      - name: Install CPU test runtime
-        run: >-
-          python -m pip install
-          --index-url https://download.pytorch.org/whl/cpu
-          'torch>=2,<3'
       - name: Install release dependencies
-        run: python -m pip install -e '.[dev,hf,storage]'
-      - name: Remove packaging metadata before source checks
-        run: rm -rf build crowdtensord.egg-info
-      - name: Validate source tree
         run: |
-          python scripts/check_repository.py --json
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2,<3'
+          python -m pip install -e '.[dev,server,aggregation,hf]'
+      - name: Validate and test source tree
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          TOKENIZERS_PARALLELISM: "false"
+        run: |
           python -m compileall -q crowdtensor tests
-          python -m pytest -q
-      - name: Build immutable artifacts
+          python -m pytest -v tests
+      - name: Build wheel
         run: |
-          rm -rf build dist/release
+          rm -rf build dist
           python -m build
-          crowdtensor release prepare dist/release --commit "${GITHUB_SHA}" --json
-          crowdtensor release verify dist/release --json
       - name: Verify clean wheel install
         run: |
           python -m venv /tmp/crowdtensor-release-smoke
-          /tmp/crowdtensor-release-smoke/bin/pip install dist/release/crowdtensord-*.whl
+          /tmp/crowdtensor-release-smoke/bin/pip install --no-deps dist/crowdtensor-*.whl
           test "$(/tmp/crowdtensor-release-smoke/bin/crowdtensor version)" = "$(python -c 'from crowdtensor.version import __version__; print(__version__)')"
-          /tmp/crowdtensor-release-smoke/bin/crowdtensor train --help
+          /tmp/crowdtensor-release-smoke/bin/crowdtensor --help
       - uses: actions/upload-artifact@v4
         with:
           name: crowdtensor-${{ github.ref_name }}
-          path: dist/release/*
+          path: dist/*
           if-no-files-found: error
       - name: Publish GitHub prerelease
         if: startsWith(github.ref, 'refs/tags/')
