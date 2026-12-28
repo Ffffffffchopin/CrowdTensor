@@ -106,6 +106,7 @@ def test_gate1_cli_restart_and_loss(tmp_path: pathlib.Path) -> None:
     assert all((tmp_path / "artifacts" / f"outer_state_{i}.ctpack").exists() for i in range(1, 6))
     state = json.loads((tmp_path / "artifacts/session_state.json").read_text())
     assert state["current_step"] == 5 and state["lineage_length"] == 6
+    assert len(state["server_receipts"]) == 10
     spans = [(step, start, end) for _, step, start, end in state["claimed_slices"]]
     for step in range(5):
         current = [(start, end) for recorded_step, start, end in spans if recorded_step == step]

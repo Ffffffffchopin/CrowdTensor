@@ -23,6 +23,7 @@ def run_host(args):
         server.controller=Controller.load_state(state_path,server.controller.config)
         saved=json.loads(state_path.read_text())
         server._claimed_slices=[tuple(item) for item in saved.get('claimed_slices',[])]
+        server._receipts=set(saved.get('server_receipts',[]))
     base_art=server.artifacts.root/'base'; base_art.mkdir(parents=True,exist_ok=True); (base_art/'artifact.bin').write_bytes(base.read_bytes())
     print('crowdtensor join '+encode_invite(f'http://{getattr(args,"host","127.0.0.1")}:{args.port}',token),flush=True)
     config=uvicorn.Config(server.app,host=getattr(args,'host','127.0.0.1'),port=args.port,log_level='warning')

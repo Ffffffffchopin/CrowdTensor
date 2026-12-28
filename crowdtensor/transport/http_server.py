@@ -31,6 +31,7 @@ class HttpTransportServer:
   state=json.loads((self.artifacts.root/'session_state.json').read_text())
   state['lineage_length']=len(self.lineage._items)
   state['claimed_slices']=self._claimed_slices
+  state['server_receipts']=sorted(self._receipts)
   target=self.artifacts.root/'session_state.json'; temporary=target.with_suffix('.json.tmp')
   temporary.write_text(json.dumps(state,sort_keys=True)); os.replace(temporary,target)
  def _auth(self, authorization):
