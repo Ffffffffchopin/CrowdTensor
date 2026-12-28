@@ -6,11 +6,15 @@ def run_worker(args):
     import uuid
     from datetime import datetime
     from pathlib import Path
-    from ..backends.torch_tiny import TinyTorchAdapter
+    from ..backends.registry import get_training_backend
     from ..core.contracts import ArtifactRef, CheckpointRef, ComputeIsland, DataSlice, ModelSpec, WorkUnit
     out=Path(args.work_dir or './crowdtensor-worker'); out.mkdir(parents=True,exist_ok=True)
-    a=TinyTorchAdapter(); run=a.prepare(ModelSpec('tiny','local'),ComputeIsland('worker','cpu',{}));
-    sid=c.post('/v1/nodes/register',json={'island_id':f'worker-{uuid.uuid4().hex[:8]}','runtime':'cpu'}).json()['session_id']
+    registration=c.post('/v1/nodes/register',json={'island_id':f'worker-{uuid.uuid4().hex[:8]}','runtime':'cpu'}).json()
+    sid=registration['session_id']; task=registration.get('task') or {'backend':'torch_tiny'}
+    backend=task.get('backend','torch_tiny'); a=get_training_backend(backend)
+    model=task.get('model',{})
+    spec=ModelSpec(model.get('id','tiny'),model.get('revision','local'),model.get('architecture','unknown'),task)
+    run=a.prepare(spec,ComputeIsland('worker','cpu',{}));
     max_units=max(1,int(getattr(args,'max_units',1)))
     completed=0; idle=0
     while completed < max_units:

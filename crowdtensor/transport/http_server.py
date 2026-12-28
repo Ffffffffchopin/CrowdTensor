@@ -18,7 +18,7 @@ class HttpTransportServer:
   if self.checkpoint_path and not self.lineage.latest:
    data=self.checkpoint_path.read_bytes()
    self.lineage.append(CheckpointRef('checkpoint-0',0,ArtifactRef('base',str(self.checkpoint_path),len(data),hashlib.sha256(data).hexdigest(),'raw_fp32',0,1)))
-  self._round_results={}; self._claimed_by_step={}; self._receipts=set(); self._active_by_session={}; self._claimed_slices=[]; self.accepted_stale=0; self.rejected_stale=0; self.accepted_stale_weight=0.0; self.received=0; self.rejected=0; self.initial_loss=None; self.last_loss=None
+  self._round_results={}; self._claimed_by_step={}; self._claimed_sessions={}; self._receipts=set(); self._active_by_session={}; self._claimed_slices=[]; self.accepted_stale=0; self.rejected_stale=0; self.accepted_stale_weight=0.0; self.received=0; self.rejected=0; self.initial_loss=None; self.last_loss=None; self.task_config={}
   self.app=FastAPI(title='CrowdTensor transport v0.1'); self._routes()
  def _locked(self, function):
   @functools.wraps(function)
@@ -40,7 +40,7 @@ class HttpTransportServer:
   @self.app.post('/v1/nodes/register')
   @self._locked
   async def register(body: dict, authorization: str|None=Header(default=None)):
-   self._auth(authorization); sid=hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()[:24]; self.sessions[sid]=body; self.workers[sid]=body.get('island_id',sid); return {'session_id':sid}
+   self._auth(authorization); sid=hashlib.sha256(json.dumps(body,sort_keys=True).encode()).hexdigest()[:24]; self.sessions[sid]=body; self.workers[sid]=body.get('island_id',sid); return {'session_id':sid,'task':self.task_config}
   @self.app.post('/v1/sessions/{sid}/heartbeat')
   @self._locked
   async def heartbeat(sid, body: dict|None=None, authorization: str|None=Header(default=None)):
@@ -59,17 +59,23 @@ class HttpTransportServer:
    if sid not in self.workers: raise HTTPException(404,'unknown_session')
    if self.max_rounds and self.controller.current_step >= self.max_rounds: return {'work':None,'status':'complete','step':self.controller.current_step}
    if sid in self._active_by_session: return {'work':None,'status':'busy'}
+   if sid in self._claimed_sessions.get(self.controller.current_step,set()): return {'work':None,'status':'waiting','step':self.controller.current_step}
    lost=self.controller.reclaim(datetime.now(timezone.utc))
    for lost_work in lost:
     for session_id, active_work_id in list(self._active_by_session.items()):
      if active_work_id == lost_work.work_id:
       self._active_by_session.pop(session_id,None)
       self._claimed_by_step[lost_work.base_step]=max(0,self._claimed_by_step.get(lost_work.base_step,1)-1)
+      self._claimed_sessions.setdefault(lost_work.base_step,set()).discard(session_id)
    if self._claimed_by_step.get(self.controller.current_step, 0) >= self.expected_workers:
     return {'work':None,'status':'waiting','step':self.controller.current_step}
-   work=self.controller.claim(self.workers[sid], self._checkpoint_ref())
+   dataset=self.task_config.get('dataset',{}) if isinstance(self.task_config,dict) else {}
+   count=int(dataset.get('samples_per_work',self.task_config.get('samples_per_work',32)))
+   inner_steps=int(self.task_config.get('inner_steps',2))
+   work=self.controller.claim(self.workers[sid], self._checkpoint_ref(), count=count, inner_steps=inner_steps)
    self._active_by_session[sid]=work.work_id
    self._claimed_by_step[self.controller.current_step]=self._claimed_by_step.get(self.controller.current_step,0)+1
+   self._claimed_sessions.setdefault(self.controller.current_step,set()).add(sid)
    self._claimed_slices.append((work.work_id,work.base_step,work.data_slice.start,work.data_slice.end))
    self.pending.append(work.work_id)
    return {'status':'work','work':self._work_dict(work)}
@@ -122,7 +128,7 @@ class HttpTransportServer:
    parent=self.lineage.latest['checkpoint_id'] if self.lineage.latest else None
    self.lineage.append(CheckpointRef(f'checkpoint-{self.controller.current_step}',self.controller.current_step,aggregate.artifact,parent_id=parent,outer_state_artifact=aggregate.outer_state_artifact))
    for work_id,_,_,_ in results: self.controller.leases.pop(work_id,None)
-   self._round_results.pop(base_step,None); self._claimed_by_step.pop(base_step,None); self.save_state()
+   self._round_results.pop(base_step,None); self._claimed_by_step.pop(base_step,None); self._claimed_sessions.pop(base_step,None); self.save_state()
    if self.max_rounds and self.controller.current_step >= self.max_rounds and self.runtime is not None:
     self.runtime.should_exit=True
    return {'accepted':True,'pending':False,'receipt_id':receipt,'step':self.controller.current_step,'checkpoint':str(out)}

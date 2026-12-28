@@ -1,0 +1,31 @@
+import json
+import os
+import subprocess
+import sys
+
+
+def test_backend_registry_is_lazy_until_backend_selection():
+    root = os.fspath(__import__("pathlib").Path(__file__).parents[1])
+    code = r'''
+import json
+import sys
+from crowdtensor.backends.registry import available_backends
+before = {name: name in sys.modules for name in ("torch", "transformers", "peft")}
+assert "hf_peft" in available_backends()
+after_registry = {name: name in sys.modules for name in before}
+backend = __import__("crowdtensor.backends.registry", fromlist=["get_training_backend"]).get_training_backend("torch_tiny")
+after_tiny = {name: name in sys.modules for name in before}
+print(json.dumps({"before": before, "after_registry": after_registry, "after_tiny": after_tiny,
+                  "backend": type(backend).__name__}, sort_keys=True))
+'''
+    env = os.environ.copy()
+    env["PYTHONPATH"] = root
+    result = subprocess.run([sys.executable, "-c", code], env=env, text=True,
+                            capture_output=True, check=True)
+    report = json.loads(result.stdout)
+    assert report["before"] == {"torch": False, "transformers": False, "peft": False}
+    assert report["after_registry"] == report["before"]
+    assert report["after_tiny"]["torch"] is True
+    assert report["after_tiny"]["transformers"] is False
+    assert report["after_tiny"]["peft"] is False
+    assert report["backend"] == "TinyTorchAdapter"

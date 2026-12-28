@@ -1,7 +1,7 @@
 """Framework-neutral contracts for the v0.1 elastic delta protocol."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal, Mapping, Protocol
 
@@ -48,6 +48,7 @@ class AggregatePlan:
 @dataclass(frozen=True)
 class ModelSpec:
     model_id: str; revision: str; architecture: str = "unknown"
+    metadata: Mapping[str, Any] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class ComputeIsland:
