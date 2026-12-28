@@ -3,7 +3,7 @@
 | Surface | Current support |
 | --- | --- |
 | Python | 3.11 and 3.12 |
-| Package | `0.3.0a1` compact training/inference alpha |
+| Package | `0.3.0a2` compact training/inference alpha |
 | CLI | `crowdtensor host`, `join`, `export`, and `version` |
 | Training | TinyTorch CPU fixture; Transformers + PEFT LoRA boundary |
 | Inference | Hugging Face causal LM; OpenAI-compatible proxy |
