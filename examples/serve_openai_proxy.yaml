@@ -1,3 +1,5 @@
+# Bridge an existing OpenAI-compatible vLLM, SGLang, llama.cpp, or Ollama host.
+# The upstream engine remains responsible for model loading and tokenization.
 mode: infer
 inference_backend: openai_engine
 model:

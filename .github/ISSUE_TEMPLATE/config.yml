@@ -1,11 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Architecture and scope
-    url: https://github.com/Ffffffffchopin/CrowdTensor/blob/main/docs/architecture.md
+    url: https://github.com/Ffffffffchopin/CrowdTensor/blob/main/ARCHITECTURE.md
     about: Check the active training-first architecture before opening an issue.
-  - name: Campaign governance
-    url: https://github.com/Ffffffffchopin/CrowdTensor/blob/main/docs/volunteer-campaign-governance.md
-    about: Review the requirements for proposing a collaborative training campaign.
-  - name: Commons 3B public pilot brief
-    url: https://github.com/Ffffffffchopin/CrowdTensor/blob/main/docs/commons-public-pilot.md
-    about: Read the current campaign objective, contribution lanes, and launch gates.
+  - name: Security policy
+    url: https://github.com/Ffffffffchopin/CrowdTensor/blob/main/SECURITY.md
+    about: Read the security boundary before reporting a vulnerability.

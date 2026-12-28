@@ -13,10 +13,10 @@ changelog:
         - backend
         - adapter
         - providers
-    - title: Volunteer Training
+    - title: Training
       labels:
-        - volunteer-training
-        - campaign
+        - training
+        - work-units
     - title: Security
       labels:
         - security

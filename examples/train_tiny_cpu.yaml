@@ -1,3 +1,5 @@
+# Zero-download CPU smoke test for a bounded DiLoCo work session.
+# Use this first to verify host/join, checkpoint recovery, and INT8 deltas.
 mode: train
 backend: torch_tiny
 model:

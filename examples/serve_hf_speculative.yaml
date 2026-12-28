@@ -1,3 +1,5 @@
+# Split speculative decoding: local Draft plus an independent remote Target.
+# Draft and Target must share a tokenizer vocabulary; incompatibility falls back.
 mode: infer
 inference_backend: hf_infer
 model:

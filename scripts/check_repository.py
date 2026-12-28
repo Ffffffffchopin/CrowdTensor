@@ -21,19 +21,16 @@ REQUIRED = (
     "ROADMAP.md",
     "CHANGELOG.md",
     "RELEASE_NOTES.md",
-    "architecture/module-map.json",
-    "architecture/archive-manifest.json",
-    "docs/architecture.md",
     "docs/archive.md",
-    "docs/commons-public-pilot.md",
-    "docs/intermittent-training-study.md",
-    "research/intermittent-training/protocol.json",
-    "docs/rfcs/0002-training-first-architecture-v2.md",
-    "campaigns/commons-3b-public-pilot.json",
-    "schemas/public_campaign_brief_v1.schema.json",
+    "docs/compatibility-matrix.md",
+    "docs/governance.md",
+    "docs/license-audit.md",
+    "docs/model-adapters.md",
+    "docs/providers.md",
+    "docs/security.md",
+    "docs/threat-model.md",
     "crowdtensor/core/contracts.py",
     "crowdtensor/backends/registry.py",
-    "scripts/install_contributor.sh",
     ".github/workflows/release.yml",
 )
 FORBIDDEN = (
@@ -57,10 +54,29 @@ FORBIDDEN = (
     "docs/training-foundation.md",
     "docs/api.md",
     "crowdtensor/community_cli.py",
+    "AGENTS.md",
+    ".env.example",
+    "requirements.txt",
+    "architecture",
+    "campaigns",
+    "legacy",
+    "plugins",
+    "research",
+    "schemas",
+    "docs/evidence",
+    "docs/commons-campaign.md",
+    "docs/commons-public-pilot.md",
+    "docs/intermittent-training-study.md",
+    "docs/project-site.md",
+    "docs/qwen7b-gsm8k-elastic-showcase.md",
+    "docs/quickstart.md",
+    "docs/rfcs/0001-model-adapter-v1.md",
+    "docs/stable-sharded-trainer.md",
+    "docs/volunteer-campaign-governance.md",
+    "docs/wsl-local-operations.md",
 )
 LINK = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 ROOT_MARKDOWN = (
-    "AGENTS.md",
     "CHANGELOG.md",
     "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
@@ -72,7 +88,7 @@ ROOT_MARKDOWN = (
 
 def _maintained_markdown(root: Path) -> list[Path]:
     paths = [root / item for item in ROOT_MARKDOWN]
-    for directory in (root / "docs", root / "plugins", root / ".github"):
+    for directory in (root / "docs", root / ".github"):
         if directory.is_dir():
             paths.extend(directory.rglob("*.md"))
     return sorted({path.resolve() for path in paths if path.is_file()})
@@ -132,10 +148,7 @@ def check(root: str | Path = ".") -> dict[str, Any]:
         for item in (base / "scripts").iterdir()
         if item.is_file()
     ) if (base / "scripts").is_dir() else []
-    script_boundary_ok = scripts == [
-        "scripts/check_repository.py",
-        "scripts/install_contributor.sh",
-    ]
+    script_boundary_ok = scripts == ["scripts/check_repository.py"]
     pyproject = (base / "pyproject.toml").read_text(encoding="utf-8") if (base / "pyproject.toml").is_file() else ""
     entrypoint_ok = (
         '[project.scripts]\n' in pyproject

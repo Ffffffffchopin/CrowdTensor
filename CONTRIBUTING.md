@@ -34,8 +34,8 @@ CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 pytest -v tests
 Register new backends in `crowdtensor/backends/registry.py` using an import
 string, so `crowdtensor --help` remains framework-free. Keep integrations
 small and test them with local deterministic fixtures. Changes to Work Units,
-checkpoint lineage, trust boundaries, or wire formats need an RFC under
-`docs/rfcs/`.
+checkpoint lineage, trust boundaries, or wire formats need a short RFC in the
+pull request or under `docs/`.
 
 ## Pull Request Checklist
 

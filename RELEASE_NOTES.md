@@ -1,38 +1,22 @@
 # CrowdTensor 0.3.0a1
 
-CrowdTensor 0.3.0a1 is the first compact Training Architecture v2 alpha. It
-coordinates bounded volunteer training contributions while upstream libraries
-continue to own model execution and kernels.
+This alpha is a compact, framework-neutral control plane for bounded
+collaborative training and inference over intermittent heterogeneous compute.
 
-## What Is Included
+## Included
 
-- `elastic_delta` sessions for intermittent PEFT contributors;
-- `stable_sharded` sessions for stable FSDP2-style rank groups;
-- Work Units, capability-aware placement, checkpoint lineage, stale-worker
-  fencing, validation, and exactly-once contribution receipts;
-- user-owned Campaign operators with Campaign-scoped release downloads;
-- native CPU/CUDA contributor preflight, bounded work, local status, and
-  graceful stop;
-- optional held-out loss and perplexity comparison for compatible Campaigns.
-
-Operators can stage and verify the exact same-origin contributor artifacts with
-`crowdtensor release prepare` and `crowdtensor release verify`. The installer
-checks the wheel SHA-256 before creating a contributor environment. Interrupted
-Campaign downloads can be resumed; slow PyTorch installs use bounded retries
-and a longer read timeout, and operators may provide a predownloaded trusted
-PyTorch wheel with `CROWDTENSOR_TORCH_WHEEL_PATH`.
-
-The repository also includes a launch-candidate [Commons 3B public pilot
-brief](docs/commons-public-pilot.md) with separate compute, data, and review
-intake paths. Its targets are prospective; current hosted logical-worker
-evidence is labeled separately.
+- outbound `host` / `join` sessions with Work Units, leases, lineage, and
+  resumable artifacts;
+- TinyTorch CPU and Transformers/PEFT training boundaries;
+- blockwise INT8 `.ctpack` deltas and streaming aggregation;
+- OpenAI-compatible JSON/SSE gateway with upstream engine proxying;
+- request failover and split local-Draft / remote-Target speculative
+  verification with O(K) responses;
+- 45 deterministic CPU and local-protocol verification gates.
 
 ## Evidence Boundary
 
-The retained 7B showcase proves resumable Kaggle logical-worker LoRA training,
-not independently administered physical multi-host operation. This alpha does
-not claim permissionless admission, poisoning or Sybil resistance, arbitrary
-model compatibility, full-parameter volunteer training, GA, or an SLA.
-
-Install only from a Campaign operator you trust. Verify the wheel against the
-Campaign's `SHA256SUMS` and `release.json` before joining.
+The release gates are bounded local CPU/protocol tests. They do not claim
+production multi-host GPU throughput, large-model quality, hosted accelerator
+availability, permissionless admission, or an SLA. Model weights and datasets
+are not included.

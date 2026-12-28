@@ -1,48 +1,26 @@
-# Model Adapter Contract (historical v2 notes)
+# Model Adapter Boundary
 
-> This is retained v2 contract documentation. The active compact HF/PEFT
-> adapter is selected through `crowdtensor.backends.registry` as documented in
-> the root [CONTRIBUTING.md](../CONTRIBUTING.md).
+CrowdTensor does not implement model layers, tokenizers, attention kernels, or
+model-family partitioning. A backend adapter delegates those concerns to an
+upstream runtime and exposes only the session lifecycle required by the
+control plane.
 
-`model_adapter_v1.0` is the trusted model-family boundary in
-`crowdtensor/model_adapter.py`.
+## Active Adapters
 
-An adapter provides fail-closed config validation, contiguous partitioning,
-resource estimates, explicit PEFT targets, model loading, Adapter export/reload,
-and capability metadata. It does not make an unknown architecture safe by
-falling back to arbitrary `AutoModel` execution.
+- `torch_tiny`: deterministic CPU fixture for protocol and convergence gates;
+- `hf_peft`: `Transformers` + `PEFT` LoRA/QLoRA-compatible training boundary;
+- `hf_infer`: Hugging Face causal-language-model inference and compact draft /
+  target verification;
+- `openai_engine`: proxy for an existing OpenAI-compatible vLLM, SGLang,
+  llama.cpp, or Ollama endpoint.
 
-Adapters may be built in or installed through the
-`crowdtensor.model_adapters.v1` entry-point group. Plugin discovery requires:
+Adapters are selected lazily through `crowdtensor.backends.registry`. Importing
+`crowdtensor.cli --help` or `crowdtensor.core` does not import numerical or
+provider frameworks.
 
-- entry-point name equal to `adapter_id`;
-- distribution name/version provenance;
-- no shadowing of built-ins;
-- a passing conformance report.
+## Adding One
 
-Disable external plugins with
-`CROWDTENSOR_DISABLE_MODEL_ADAPTER_PLUGINS=1`.
-
-## Current Adapters
-
-| Adapter | Scope |
-| --- | --- |
-| `qwen2_lora_v1` | pinned Qwen2.5 config, PEFT, retained CPU/CUDA/JAX-TPU manifest |
-| `smollm2_lora_v1` | pinned SmolLM2-135M Volunteer PEFT path |
-| `smollm3_lora_v1` | pinned SmolLM3-3B Commons instruction PEFT path; controlled Kaggle logical-node CUDA elastic gate completed |
-| `mistral_lora_v1` | separately packaged TinyMistral plugin contract |
-
-```bash
-crowdtensor adapters list --json
-crowdtensor adapters check qwen2_lora_v1 --json
-```
-
-The official example plugin is under `plugins/mistral_adapter`. Installed
-plugins execute trusted Python in the user process and must be reviewed and
-pinned.
-
-Unsupported: arbitrary architecture partitioning, automatic full-parameter
-volunteer training, in-flight stage migration, custom remote code, and semantic
-equivalence between model families. Adding a family requires an RFC, license
-review, contract tests, real-weight training evidence, standard export, and
-independent reload.
+Implement the protocol in `crowdtensor.adapters.training` or
+`crowdtensor.adapters.inference`, register an import path, and add a
+deterministic CPU fixture. Model-specific names and execution code belong in
+the adapter, never in `crowdtensor/core`.

@@ -1,3 +1,5 @@
+# Local Hugging Face CausalLM + PEFT LoRA template; no model is downloaded.
+# Replace paths with a pinned model/dataset such as a local Qwen 0.5B fixture.
 mode: train
 backend: hf_peft
 model:

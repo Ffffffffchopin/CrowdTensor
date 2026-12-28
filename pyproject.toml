@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 authors = [
   { name = "CrowdTensor contributors" }
 ]
-keywords = ["distributed-training", "volunteer-compute", "elastic-training", "checkpoint-resume", "diloco", "model-adapters", "openai-compatible"]
+keywords = ["distributed-training", "contributor-compute", "elastic-training", "checkpoint-resume", "diloco", "model-adapters", "openai-compatible"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
