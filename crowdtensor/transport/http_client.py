@@ -39,3 +39,7 @@ class HttpControlClient:
   r=self.client.post(f'/v1/sessions/{session}/infer_complete',json={'request_id':request_id,'finish_reason':finish_reason}); r.raise_for_status(); return r.json()
  def infer_fail(self, session, request_id, error):
   r=self.client.post(f'/v1/sessions/{session}/infer_fail',json={'request_id':request_id,'error':error}); r.raise_for_status(); return r.json()
+ def verify_draft(self, session, request_id, accepted_token_ids, accepted_count, bonus_token_id=None, rejected_at=None):
+  r=self.client.post(f'/v1/sessions/{session}/verify_draft',json={'request_id':request_id,
+    'accepted_token_ids':list(accepted_token_ids),'accepted_count':accepted_count,
+    'bonus_token_id':bonus_token_id,'rejected_at':rejected_at}); r.raise_for_status(); return r.json()

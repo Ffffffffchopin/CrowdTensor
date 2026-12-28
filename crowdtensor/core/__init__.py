@@ -2,8 +2,8 @@
 from .contracts import (AggregatePlan, ArtifactRef, CheckpointRef, ComputeIsland, DataSlice,
                         DeltaArtifact, DeltaSyncConfig, DraftProposal, InferenceRequest,
                         InferenceResult, InferenceTask, ModelSpec, ResultEnvelope, TokenChunk,
-                        VerificationResult, VerifyResponse, WorkUnit)
+                        CompactVerifyResponse, VerificationResult, VerifyResponse, WorkUnit)
 __all__ = ["AggregatePlan", "ArtifactRef", "CheckpointRef", "ComputeIsland", "DataSlice",
            "DeltaArtifact", "DeltaSyncConfig", "DraftProposal", "InferenceRequest",
            "InferenceResult", "InferenceTask", "ModelSpec", "ResultEnvelope", "TokenChunk",
-           "VerificationResult", "VerifyResponse", "WorkUnit"]
+           "CompactVerifyResponse", "VerificationResult", "VerifyResponse", "WorkUnit"]

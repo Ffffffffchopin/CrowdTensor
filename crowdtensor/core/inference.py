@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import uuid
 
-from .contracts import InferenceRequest, InferenceResult, InferenceTask, TokenChunk
+from .contracts import CompactVerifyResponse, InferenceRequest, InferenceResult, InferenceTask, TokenChunk
 
 
 class WorkerHealth:
@@ -107,11 +107,12 @@ class InferenceScheduler:
             chunks.append(chunk)
             chunks.sort(key=lambda item: item.index)
 
-    def complete(self, worker_id: str, request_id: str, finish_reason: str = "stop") -> InferenceResult:
+    def complete(self, worker_id: str, request_id: str, finish_reason: str = "stop",
+                 compact: CompactVerifyResponse | None = None) -> InferenceResult:
         owner, _ = self.leases[request_id]
         if owner != worker_id:
             raise ValueError("inference_worker_mismatch")
-        result = InferenceResult(request_id, tuple(self.chunks[request_id]), finish_reason)
+        result = InferenceResult(request_id, tuple(self.chunks[request_id]), finish_reason, None, compact)
         self.results[request_id] = result
         self.leases.pop(request_id, None)
         if worker_id in self.workers:
@@ -136,3 +137,7 @@ class InferenceScheduler:
 
     def get_result(self, request_id: str) -> InferenceResult | None:
         return self.results.get(request_id)
+
+    def complete_compact(self, worker_id: str, request_id: str,
+                         response: CompactVerifyResponse) -> InferenceResult:
+        return self.complete(worker_id, request_id, "stop", compact=response)

@@ -7,7 +7,9 @@ from typing import Any, AsyncIterator
 import torch
 
 from ..adapters.inference import PreparedInferenceRun
-from ..core.contracts import ComputeIsland, DraftProposal, InferenceRequest, ModelSpec, TokenChunk, VerifyResponse
+from ..core.contracts import (CompactVerifyResponse, ComputeIsland, DraftProposal,
+                              InferenceRequest, ModelSpec, TokenChunk, VerifyResponse)
+from ..inference.speculative import greedy_verify, leviathan_verify
 
 
 @dataclass
@@ -104,3 +106,23 @@ class HfCausalInferenceAdapter:
             accepted += 1
         next_id = int(torch.argmax(rows[-1]).item()) if len(rows) else None
         return VerifyResponse(probs, accepted, next_id)
+
+    def verify_draft_compact(self, run: HfInferenceRun, prefix_ids: list[int],
+                             draft_token_ids: list[int], *, draft_distributions=None,
+                             temperature: float = 0.0, seed: int = 0) -> CompactVerifyResponse:
+        if not prefix_ids:
+            prefix_ids = [run.tokenizer.bos_token_id or run.tokenizer.eos_token_id or 0]
+        sequence = torch.tensor([prefix_ids + list(draft_token_ids)], dtype=torch.long, device=run.device)
+        with torch.no_grad():
+            logits = run.model(input_ids=sequence).logits[0]
+        start = max(0, len(prefix_ids) - 1)
+        rows = logits[start:start + len(draft_token_ids) + 1]
+        if temperature == 0.0:
+            target_ids = [int(torch.argmax(row).item()) for row in rows]
+            result = greedy_verify(draft_token_ids, target_ids[:-1], target_ids[-1])
+            return result.compact()
+        if draft_distributions is None:
+            raise ValueError("draft_distributions_required_for_exact_sampling")
+        target = torch.softmax(rows.float() / float(temperature), dim=-1).cpu().tolist()
+        result = leviathan_verify(draft_token_ids, draft_distributions, target, seed=seed)
+        return result.compact()

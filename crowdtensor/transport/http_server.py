@@ -5,7 +5,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from .local import LocalFilesystemArtifactPlane
 from ..core.controller import Controller
 from ..core.contracts import (DeltaSyncConfig, ArtifactRef, CheckpointRef,
-                              InferenceRequest, TokenChunk)
+                              CompactVerifyResponse, InferenceRequest, TokenChunk)
 from ..core.inference import InferenceScheduler
 from ..core.lineage import Lineage
 from ..aggregation.streaming_aggregator import StreamingDeltaAggregator
@@ -20,7 +20,7 @@ class HttpTransportServer:
   if self.checkpoint_path and not self.lineage.latest:
    data=self.checkpoint_path.read_bytes()
    self.lineage.append(CheckpointRef('checkpoint-0',0,ArtifactRef('base',str(self.checkpoint_path),len(data),hashlib.sha256(data).hexdigest(),'raw_fp32',0,1)))
-  self._round_results={}; self._claimed_by_step={}; self._claimed_sessions={}; self._receipts=set(); self._active_by_session={}; self._claimed_slices=[]; self.accepted_stale=0; self.rejected_stale=0; self.accepted_stale_weight=0.0; self.received=0; self.rejected=0; self.initial_loss=None; self.last_loss=None; self.task_config={}; self.inference=InferenceScheduler(lease_seconds=lease_seconds)
+  self._round_results={}; self._claimed_by_step={}; self._claimed_sessions={}; self._receipts=set(); self._active_by_session={}; self._claimed_slices=[]; self.accepted_stale=0; self.rejected_stale=0; self.accepted_stale_weight=0.0; self.received=0; self.rejected=0; self.initial_loss=None; self.last_loss=None; self.task_config={}; self.inference=InferenceScheduler(lease_seconds=lease_seconds); self.inference_metrics={'wan_round_trips':0,'proposed_tokens':0,'accepted_tokens':0,'fallback_count':0,'verify_response_bytes':0}
   self.app=FastAPI(title='CrowdTensor transport v0.1'); self._routes()
  def _locked(self, function):
   @functools.wraps(function)
@@ -92,6 +92,19 @@ class HttpTransportServer:
    try: result=self.inference.complete(self.workers[sid], body['request_id'], body.get('finish_reason','stop'))
    except (KeyError, ValueError) as exc: raise HTTPException(409,str(exc))
    return {'ok':True,'chunks':len(result.chunks)}
+  @self.app.post('/v1/sessions/{sid}/verify_draft')
+  @self._locked
+  async def verify_draft(sid, body: dict, authorization: str|None=Header(default=None)):
+   self._auth(authorization)
+   if sid not in self.sessions: raise HTTPException(404,'unknown_session')
+   try:
+    result=self.inference.complete_compact(self.workers[sid],body['request_id'],CompactVerifyResponse(
+      tuple(int(x) for x in body.get('accepted_token_ids',[])),int(body.get('accepted_count',0)),
+      body.get('bonus_token_id'),body.get('rejected_at')))
+   except (KeyError, ValueError) as exc: raise HTTPException(409,str(exc))
+   return {'ok':True,'accepted_token_ids':list(result.compact.accepted_token_ids),
+           'accepted_count':result.compact.accepted_count,'bonus_token_id':result.compact.bonus_token_id,
+           'rejected_at':result.compact.rejected_at}
   @self.app.post('/v1/sessions/{sid}/infer_fail')
   @self._locked
   async def infer_fail(sid, body: dict, authorization: str|None=Header(default=None)):
@@ -147,6 +160,37 @@ class HttpTransportServer:
      await __import__('asyncio').sleep(0.01)
     yield 'data: '+json.dumps({'error':{'message':'inference_timeout','type':'timeout'}})+'\n\n'
    return StreamingResponse(events(),media_type='text/event-stream',headers={'Cache-Control':'no-cache'})
+  @self.app.post('/v1/speculative/verify')
+  async def speculative_verify(body: dict, authorization: str|None=Header(default=None)):
+   self._auth(authorization)
+   draft_vocab=body.get('draft_vocab_size'); target_vocab=body.get('target_vocab_size')
+   if draft_vocab is not None and target_vocab is not None and int(draft_vocab) != int(target_vocab):
+    self.inference_metrics['fallback_count'] += 1
+    return {'fallback':True,'mode':'target_only','reason':'vocab_mismatch'}
+   request_id=str(body.get('request_id') or f"verify-{hashlib.sha256(os.urandom(16)).hexdigest()[:20]}")
+   request=InferenceRequest(request_id,str(body.get('model','')) or 'crowdtensor-inference',(),1,
+       float(body.get('temperature',0.0)),False,{
+           'kind':'verify_draft', 'prefix_ids':[int(x) for x in body.get('prefix_ids',[])],
+           'draft_token_ids':[int(x) for x in body.get('draft_token_ids',[])],
+           'draft_distributions':body.get('draft_distributions'), 'seed':int(body.get('seed',0))})
+   with self._lock:
+    self.inference.submit(request)
+   deadline=__import__('time').monotonic()+float(self.task_config.get('inference_timeout',120))
+   while __import__('time').monotonic()<deadline:
+    with self._lock:
+     self.inference.reap(); result=self.inference.get_result(request_id)
+    if result is not None:
+     if result.compact is None: raise HTTPException(500,'invalid_compact_result')
+     wire={'request_id':request_id,'accepted_token_ids':list(result.compact.accepted_token_ids),
+           'accepted_count':result.compact.accepted_count,'bonus_token_id':result.compact.bonus_token_id,
+           'rejected_at':result.compact.rejected_at}
+     self.inference_metrics['wan_round_trips'] += 1
+     self.inference_metrics['proposed_tokens'] += len(body.get('draft_token_ids',[]))
+     self.inference_metrics['accepted_tokens'] += result.compact.accepted_count
+     self.inference_metrics['verify_response_bytes'] += len(json.dumps(wire,separators=(',',':')).encode())
+     return wire
+    await __import__('asyncio').sleep(0.01)
+   raise HTTPException(504,'inference_timeout')
   @self.app.post('/v1/sessions/{sid}/claim')
   @self._locked
   async def claim(sid, authorization: str|None=Header(default=None)):
@@ -232,7 +276,7 @@ class HttpTransportServer:
   @self.app.get('/v1/project/status')
   @self._locked
   async def project_status(authorization: str|None=Header(default=None)):
-   self._auth(authorization); return {'step':self.controller.current_step,'generation':0,'active_islands':len(self.sessions),'received':self.received,'rejected':self.rejected,'accepted_stale':self.accepted_stale,'rejected_stale':self.rejected_stale,'accepted_stale_weight':self.accepted_stale_weight,'pending':sum(len(x) for x in self._round_results.values()),'checkpoint':str(self.checkpoint_path) if self.checkpoint_path else None,'lineage_length':len(self.lineage._items),'claimed_slices':self._claimed_slices,'initial_loss':self.initial_loss,'last_loss':self.last_loss}
+   self._auth(authorization); metrics=dict(self.inference_metrics); metrics['acceptance_rate']=(metrics['accepted_tokens']/metrics['proposed_tokens'] if metrics['proposed_tokens'] else 0.0); metrics['avg_response_bytes']=(metrics['verify_response_bytes']/metrics['wan_round_trips'] if metrics['wan_round_trips'] else 0.0); return {'step':self.controller.current_step,'generation':0,'active_islands':len(self.sessions),'received':self.received,'rejected':self.rejected,'accepted_stale':self.accepted_stale,'rejected_stale':self.rejected_stale,'accepted_stale_weight':self.accepted_stale_weight,'pending':sum(len(x) for x in self._round_results.values()),'checkpoint':str(self.checkpoint_path) if self.checkpoint_path else None,'lineage_length':len(self.lineage._items),'claimed_slices':self._claimed_slices,'initial_loss':self.initial_loss,'last_loss':self.last_loss,'inference':metrics}
   @self.app.post('/v1/artifacts/init')
   @self._locked
   async def init_artifact(body: dict, authorization: str|None=Header(default=None)):

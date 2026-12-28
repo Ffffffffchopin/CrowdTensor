@@ -1,6 +1,7 @@
 from __future__ import annotations
 from typing import AsyncIterator, Protocol
-from ..core.contracts import ComputeIsland, DraftProposal, InferenceRequest, ModelSpec, TokenChunk, VerifyResponse
+from ..core.contracts import (CompactVerifyResponse, ComputeIsland, DraftProposal,
+                              InferenceRequest, ModelSpec, TokenChunk, VerifyResponse)
 
 class PreparedInferenceRun: pass
 class InferenceGateway(Protocol):
@@ -10,3 +11,6 @@ class InferenceGateway(Protocol):
                       temperature: float = 0.0) -> DraftProposal: ...
     def verify_draft(self, run: PreparedInferenceRun, prefix_ids: list[int],
                      draft_token_ids: list[int], temperature: float = 0.0) -> VerifyResponse: ...
+    def verify_draft_compact(self, run: PreparedInferenceRun, prefix_ids: list[int],
+                             draft_token_ids: list[int], *, draft_distributions=None,
+                             temperature: float = 0.0, seed: int = 0) -> CompactVerifyResponse: ...

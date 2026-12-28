@@ -77,11 +77,20 @@ class InferenceTask:
     attempt: int = 0
 
 @dataclass(frozen=True)
+class CompactVerifyResponse:
+    """Wire-safe target response; it never contains a vocabulary matrix."""
+    accepted_token_ids: tuple[int, ...]
+    accepted_count: int
+    bonus_token_id: int | None
+    rejected_at: int | None = None
+
+@dataclass(frozen=True)
 class InferenceResult:
     request_id: str
     chunks: tuple[TokenChunk, ...] = ()
     finish_reason: str = "stop"
     error: str | None = None
+    compact: CompactVerifyResponse | None = None
 
 @dataclass(frozen=True)
 class DraftProposal:

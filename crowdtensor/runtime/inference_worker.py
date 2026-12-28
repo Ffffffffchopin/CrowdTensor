@@ -26,6 +26,19 @@ def run_inference_worker(client, session_id: str, task: dict, args) -> None:
         request=InferenceRequest(raw['request_id'],raw['model'],tuple(raw['messages']),raw['max_tokens'],
                                  raw['temperature'],raw['stream'],raw.get('metadata',{}))
         try:
+            if request.metadata.get('kind') == 'verify_draft':
+                if not hasattr(adapter, 'verify_draft_compact'):
+                    raise RuntimeError('backend_does_not_support_compact_verification')
+                compact=adapter.verify_draft_compact(
+                    run, request.metadata.get('prefix_ids',[]), request.metadata.get('draft_token_ids',[]),
+                    draft_distributions=request.metadata.get('draft_distributions'),
+                    temperature=request.temperature, seed=int(request.metadata.get('seed',0)))
+                client.post(f'/v1/sessions/{session_id}/verify_draft',json={
+                    'request_id':request.request_id,'accepted_token_ids':list(compact.accepted_token_ids),
+                    'accepted_count':compact.accepted_count,'bonus_token_id':compact.bonus_token_id,
+                    'rejected_at':compact.rejected_at}).raise_for_status()
+                completed += 1
+                continue
             async def emit():
                 index=0
                 async for chunk in adapter.stream_generate(run,request):
