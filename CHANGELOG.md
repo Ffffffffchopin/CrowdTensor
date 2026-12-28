@@ -7,7 +7,7 @@
 - Added release-boundary checks for the public tree and documented the active
   compatibility surface separately from historical research artifacts.
 
-## 0.3.0a1
+## 0.3.0a2
 
 - Added framework-neutral Work Units, checkpoint lineage, leases, validation,
   and resumable chunked artifacts.

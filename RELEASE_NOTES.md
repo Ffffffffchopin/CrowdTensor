@@ -1,4 +1,4 @@
-# CrowdTensor 0.3.0a1
+# CrowdTensor 0.3.0a2
 
 This alpha is a compact, framework-neutral control plane for bounded
 collaborative training and inference over intermittent heterogeneous compute.
