@@ -14,7 +14,10 @@ htmlcov/
 .ruff_cache/
 .mypy_cache/
 .playwright-mcp/
-GEMINI_*_HANDOFF.md
+/*_HANDOFF.md
+/*_ROUTE_A_*.md
+/artifacts/
+/route_a_speculative_report.json
 .agents/
 .codex/
 .DS_Store

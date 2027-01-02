@@ -12,3 +12,7 @@ build
 .coverage
 htmlcov
 .env
+/*_HANDOFF.md
+/*_ROUTE_A_*.md
+/artifacts/
+/route_a_speculative_report.json

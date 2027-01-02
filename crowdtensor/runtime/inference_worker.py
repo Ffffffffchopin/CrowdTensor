@@ -8,20 +8,30 @@ from ..backends.registry import get_inference_backend
 from ..core.contracts import ComputeIsland, InferenceRequest, ModelSpec
 
 
-def run_inference_worker(client, session_id: str, task: dict, args) -> None:
+def run_inference_worker(client, session_id: str, task: dict, args, *, prepared=None, stop=None) -> None:
+    import os
     model_cfg=task.get('model',{})
     spec=ModelSpec(model_cfg.get('id',model_cfg.get('model_id','')),model_cfg.get('revision',''),
                    model_cfg.get('architecture','unknown'),task)
     adapter=get_inference_backend(task.get('inference_backend',task.get('backend','hf_infer')))
-    run=adapter.prepare(spec,ComputeIsland('worker','cpu',{}))
+    runtime = str(os.environ.get('CROWDTENSOR_RUNTIME', 'cpu')).lower()
+    if runtime not in {'cpu', 'cuda'}:
+        raise ValueError(f'unknown_runtime:{runtime}')
+    # The worker process owns the target accelerator.  Keeping this aligned
+    # with the process environment is essential for split draft/target runs;
+    # otherwise a target silently falls back to CPU while the host waits on a
+    # seemingly healthy outbound worker.
+    run=prepared if prepared is not None else adapter.prepare(
+        spec,ComputeIsland('worker',runtime,{'device': runtime}))
+    decoder = sequence = None
     max_units=max(1,int(getattr(args,'max_units',1))); completed=0; idle=0
-    while completed<max_units:
+    while completed<max_units and not (stop is not None and stop.is_set()):
         response=client.post(f'/v1/sessions/{session_id}/claim_infer')
         response.raise_for_status(); payload=response.json()
         if payload.get('status')!='work':
             idle += 1
             if idle>2000: raise RuntimeError('inference_claim_timeout')
-            import time; time.sleep(0.01); continue
+            import time; time.sleep(0.001 if prepared is not None else 0.01); continue
         idle=0; raw=payload['task']
         request=InferenceRequest(raw['request_id'],raw['model'],tuple(raw['messages']),raw['max_tokens'],
                                  raw['temperature'],raw['stream'],raw.get('metadata',{}))
@@ -29,14 +39,21 @@ def run_inference_worker(client, session_id: str, task: dict, args) -> None:
             if request.metadata.get('kind') == 'verify_draft':
                 if not hasattr(adapter, 'verify_draft_compact'):
                     raise RuntimeError('backend_does_not_support_compact_verification')
-                latency_ms=float(task.get('target_latency_ms',0))
+                latency_ms=float(request.metadata.get('latency_ms', task.get('target_latency_ms', 0)))
                 if latency_ms > 0:
                     import time
                     time.sleep(latency_ms / 1000.0)
-                compact=adapter.verify_draft_compact(
-                    run, request.metadata.get('prefix_ids',[]), request.metadata.get('draft_token_ids',[]),
-                    draft_distributions=request.metadata.get('draft_distributions'),
-                    temperature=request.temperature, seed=int(request.metadata.get('seed',0)))
+                prefix = request.metadata.get('prefix_ids', [])
+                draft = request.metadata.get('draft_token_ids', [])
+                current = request.metadata.get('sequence_id')
+                if current and request.temperature == 0 and hasattr(adapter, 'greedy_decoder'):
+                    if sequence != current:
+                        decoder, sequence = adapter.greedy_decoder(run), current
+                    compact = decoder.verify(prefix, draft)
+                else:
+                    compact = adapter.verify_draft_compact(
+                        run, prefix, draft, draft_distributions=request.metadata.get('draft_distributions'),
+                        temperature=request.temperature, seed=int(request.metadata.get('seed',0)))
                 client.post(f'/v1/sessions/{session_id}/verify_draft',json={
                     'request_id':request.request_id,'accepted_token_ids':list(compact.accepted_token_ids),
                     'accepted_count':compact.accepted_count,'bonus_token_id':compact.bonus_token_id,
@@ -95,4 +112,6 @@ def run_inference_worker(client, session_id: str, task: dict, args) -> None:
         except Exception as exc:
             client.post(f'/v1/sessions/{session_id}/infer_fail',json={'request_id':request.request_id,
                 'error':type(exc).__name__+':'+str(exc)[:200]}).raise_for_status()
+            if prepared is not None:
+                raise
         completed += 1

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "crowdtensor"
 dynamic = ["version"]
-description = "A framework-neutral control plane for elastic collaborative training and inference over intermittent heterogeneous compute."
+description = "Collaborative LoRA training and speculative inference over intermittent, heterogeneous compute."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -15,7 +15,6 @@ authors = [
 ]
 keywords = ["distributed-training", "contributor-compute", "elastic-training", "checkpoint-resume", "diloco", "model-adapters", "openai-compatible"]
 classifiers = [
-  "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
@@ -88,6 +87,5 @@ include = ["crowdtensor*"]
 markers = [
   "cuda: requires a CUDA runtime",
   "jax: requires a JAX runtime",
-  "kaggle_live: creates bounded authorized Kaggle resources",
   "minio_live: starts a local MinIO-compatible API service",
 ]

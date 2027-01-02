@@ -15,7 +15,9 @@ the active package or wheel.
 - `crowdtensor/backends`: lazy execution adapters;
 - `crowdtensor/runtime` and `crowdtensor/inference`: host/join lifecycle,
   failover, and compact speculative decoding;
-- `examples/` and `tests/`: runnable configurations and CPU gates.
+- `examples/` and `tests/`: runnable configurations and CPU gates;
+- [benchmarks](benchmarks/README.md): small, offline-verifiable records for
+  the current training and inference paths.
 
 ## Historical Material
 
@@ -25,5 +27,5 @@ imported by the active package. Reproduce an old result from its original Git
 ref in a separate worktree rather than copying an old command into the active
 CLI.
 
-The active release does not ship model weights, datasets, credentials,
-notebook state, or historical evidence bundles.
+The source distribution includes the benchmark records with example outputs.
+It does not ship checkpoints, full datasets, credentials or runtime state.

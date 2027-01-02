@@ -1,0 +1,93 @@
+{
+  "schema": "route_a_local_reload_audit_v1",
+  "model_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "hardware": "CPU",
+  "historical": {
+    "report_sha256": "f68d1314f9d022b8eb008d561d542f9997fb45036bef815ca2c181c64794ede1",
+    "date": "2026-12-31",
+    "logits_max_abs_error": 0.203125,
+    "paired_files_identified": false,
+    "weight_max_abs_diff": null,
+    "status": "not_reproducible_from_report_alone"
+  },
+  "control_date": "2026-12-29",
+  "same_run_as_historical": false,
+  "device": "cpu",
+  "seed": 20261229,
+  "torch_version": "2.11.0+cpu",
+  "prompt_origin": "first historical held-out prompt",
+  "prompt_length": 117,
+  "controls": {
+    "centralized": {
+      "weight_max_abs_diff": 0,
+      "export_bitwise_equal": true,
+      "tensor_count": 192,
+      "export_dtypes": [
+        "torch.float32"
+      ],
+      "checkpoint_sha256": "85556250a2f365230cd47e18d9401ba649b97d1fad3d97815034fe4a0ff2b45c",
+      "safetensors_sha256": "fb2a4ef91316bc153ceceb567626aa5c63a933380439a9de0b8b4838ef52c4e0"
+    },
+    "raw_fp32": {
+      "weight_max_abs_diff": 0,
+      "export_bitwise_equal": true,
+      "tensor_count": 192,
+      "export_dtypes": [
+        "torch.float32"
+      ],
+      "checkpoint_sha256": "87192559bccc841d3a17eced6144b2c1141b2c17170ec31f481c3fe66eefe89b",
+      "safetensors_sha256": "f6a6dc5ccd3d15e8865d9db3e9069c047787dda1821873174278d63439936748"
+    },
+    "int8_blockwise": {
+      "weight_max_abs_diff": 0,
+      "export_bitwise_equal": true,
+      "tensor_count": 192,
+      "export_dtypes": [
+        "torch.float32"
+      ],
+      "checkpoint_sha256": "5be2ab2c6a4a36037ba16db93f6468c6074603231ea0ac8b502c1493bbf928c2",
+      "safetensors_sha256": "125e68aad7794c2e69f40c2bb426eb586ee6eb1389da84e3926ed278bac66ec5"
+    }
+  },
+  "reference": {
+    "weight_max_abs_diff": 0,
+    "export_bitwise_equal": true,
+    "tensor_count": 192,
+    "export_dtypes": [
+      "torch.float32"
+    ],
+    "reload_weight_max_abs_diff": 0,
+    "reload_bitwise_equal": true,
+    "reload_dtypes": [
+      "torch.float32"
+    ]
+  },
+  "base_dtype": "torch.float16",
+  "dropout_p": [
+    0.05
+  ],
+  "ablation_max_logit_error": {
+    "eval_repeat": 0,
+    "train_only": 1.244140625,
+    "rope_fp16_only": 0.171875,
+    "rope_fp16_and_train": 1.2705078125
+  },
+  "cast_buffers": [
+    "base_model.model.model.rotary_emb.inv_freq",
+    "base_model.model.model.rotary_emb.original_inv_freq"
+  ],
+  "independent_reload": {
+    "weight_max_abs_diff": 0,
+    "export_bitwise_equal": true,
+    "tensor_count": 192,
+    "export_dtypes": [
+      "torch.float32"
+    ],
+    "reload_weight_max_abs_diff": 0,
+    "reload_bitwise_equal": true,
+    "reload_dtypes": [
+      "torch.float32"
+    ],
+    "logits_max_abs_error": 0
+  }
+}

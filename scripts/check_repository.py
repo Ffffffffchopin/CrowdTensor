@@ -22,6 +22,10 @@ REQUIRED = (
     "CHANGELOG.md",
     "RELEASE_NOTES.md",
     "docs/archive.md",
+    "docs/benchmarks/README.md",
+    "docs/benchmarks/route_a_qwen05b_training_20261231.json",
+    "docs/benchmarks/route_a_reload_audit_20270102.json",
+    "docs/benchmarks/route_a_speculative_20270102.json",
     "docs/compatibility-matrix.md",
     "docs/governance.md",
     "docs/license-audit.md",
@@ -49,8 +53,8 @@ FORBIDDEN = (
     "docs/project-memory.md",
     "docs/operations.md",
     "docs/remote-miner.md",
-    "docs/glm52-kaggle-alpha.md",
-    "docs/kaggle-tpu-v5e8-runbook.md",
+    "docs/glm52-*-alpha.md",
+    "docs/*-tpu-v5e8-runbook.md",
     "docs/training-foundation.md",
     "docs/api.md",
     "crowdtensor/community_cli.py",
@@ -115,7 +119,8 @@ def _run_import_boundary(root: Path) -> dict[str, Any]:
             "-c",
             (
                 "import sys; import crowdtensor.cli; "
-                "blocked={'torch','jax','transformers','accelerate','deepspeed'}; "
+                "blocked={'torch','jax','transformers','accelerate','deepspeed',"
+                "'numpy','peft','safetensors','fastapi','httpx','uvicorn'}; "
                 "assert not blocked.intersection(sys.modules), "
                 "sorted(blocked.intersection(sys.modules))"
             ),
@@ -136,7 +141,18 @@ def _run_import_boundary(root: Path) -> dict[str, Any]:
 def check(root: str | Path = ".") -> dict[str, Any]:
     base = Path(root).resolve()
     missing = [item for item in REQUIRED if not (base / item).exists()]
-    forbidden_present = [item for item in FORBIDDEN if (base / item).exists()]
+    forbidden_present = [path.relative_to(base).as_posix()
+                         for pattern in FORBIDDEN for path in base.glob(pattern)]
+    # Switching branches can leave ignored bytecode for a removed runner.
+    archive = base / "research"
+    cache = archive / "__pycache__"
+    if (
+        not archive.is_symlink() and archive.is_dir()
+        and list(archive.iterdir()) == [cache]
+        and not cache.is_symlink() and cache.is_dir()
+        and all(not p.is_symlink() and p.is_file() and p.suffix == ".pyc" for p in cache.iterdir())
+    ):
+        forbidden_present.remove("research")
     generated_build_artifacts = []
     if (base / "build").exists():
         generated_build_artifacts.append("build")
@@ -148,7 +164,12 @@ def check(root: str | Path = ".") -> dict[str, Any]:
         for item in (base / "scripts").iterdir()
         if item.is_file()
     ) if (base / "scripts").is_dir() else []
-    script_boundary_ok = scripts == ["scripts/check_repository.py"]
+    script_boundary_ok = scripts == [
+        "scripts/check_repository.py",
+        "scripts/evaluate_peft.py",
+        "scripts/run_route_a_05b_complete.py",
+        "scripts/run_route_a_speculative_benchmark.py",
+    ]
     pyproject = (base / "pyproject.toml").read_text(encoding="utf-8") if (base / "pyproject.toml").is_file() else ""
     entrypoint_ok = (
         '[project.scripts]\n' in pyproject

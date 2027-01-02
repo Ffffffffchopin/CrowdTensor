@@ -22,14 +22,13 @@ assignees: ""
 
 - OS:
 - Python:
-- CrowdTensorD version or commit:
+- CrowdTensor version (`crowdtensor version`) or commit:
 - Command used:
 
 ## Workspace status
 
-If the issue concerns a training workspace, attach the public-safe output of
-`crowdtensor train inspect WORKSPACE --json`. Remove any private URLs or
-credentials before posting.
+For training issues, include the backend, round, worker count and codec.
+Remove invite tokens, private paths, URLs and credentials before posting.
 
 ## Logs or output
 

@@ -4,7 +4,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-FORBIDDEN = {"torch", "transformers", "peft", "accelerate", "jax", "safetensors"}
+FORBIDDEN = {"torch", "transformers", "peft", "accelerate", "jax", "safetensors",
+             "numpy", "fastapi", "httpx", "uvicorn"}
 def test_core_has_no_framework_imports_or_model_names():
     root=Path(__file__).parents[1]/"crowdtensor"/"core"
     for path in root.rglob("*.py"):
@@ -27,10 +28,23 @@ def test_cli_help_subprocess_is_framework_free():
                             cwd=root, env=env, text=True, capture_output=True, check=True)
     assert "crowdtensor" in result.stdout
     probe = subprocess.run(
-        [sys.executable, "-c", "import sys; print(sorted(set(sys.modules) & {'torch','numpy','transformers','peft','fastapi'}))"],
+        [sys.executable, "-c", "import sys, crowdtensor.cli; "
+         f"print(sorted(set(sys.modules) & {FORBIDDEN!r}))"],
         cwd=root, env=env, text=True, capture_output=True, check=True,
     )
     assert probe.stdout.strip() == "[]"
+
+
+def test_repository_rejects_research_code_even_with_stale_bytecode(tmp_path):
+    from scripts.check_repository import check
+
+    archive = tmp_path / "research"
+    cache = archive / "__pycache__"
+    cache.mkdir(parents=True)
+    (cache / "old.cpython-312.pyc").touch()
+    assert check(tmp_path)["checks"]["archived_paths_absent"]
+    (archive / "old.py").touch()
+    assert "research" in check(tmp_path)["forbidden_paths_present"]
 
 def test_active_package_does_not_import_archives():
     root = Path(__file__).parents[1] / "crowdtensor"

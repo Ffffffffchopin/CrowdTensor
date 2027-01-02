@@ -1,15 +1,24 @@
 from __future__ import annotations
 def run_worker(args):
     import httpx
+    import os
     from .invite import decode_invite
-    data=decode_invite(args.invite); c=httpx.Client(base_url=data['url'],headers={'Authorization':f"Bearer {data['token']}"})
+    timeout_seconds = float(os.environ.get('CROWDTENSOR_HTTP_TIMEOUT_SECONDS', '300'))
+    data=decode_invite(args.invite); c=httpx.Client(base_url=data['url'],headers={'Authorization':f"Bearer {data['token']}"},timeout=timeout_seconds)
     import uuid
     from datetime import datetime
     from pathlib import Path
     from ..backends.registry import get_training_backend
     from ..core.contracts import ArtifactRef, CheckpointRef, ComputeIsland, DataSlice, ModelSpec, WorkUnit
     out=Path(args.work_dir or './crowdtensor-worker'); out.mkdir(parents=True,exist_ok=True)
-    registration=c.post('/v1/nodes/register',json={'island_id':f'worker-{uuid.uuid4().hex[:8]}','runtime':'cpu'}).json()
+    runtime = str(os.environ.get('CROWDTENSOR_RUNTIME', 'cpu')).lower()
+    if runtime not in {'cpu', 'cuda'}:
+        raise ValueError(f'unknown_runtime:{runtime}')
+    registration=c.post('/v1/nodes/register',json={
+        'island_id':f'worker-{uuid.uuid4().hex[:8]}',
+        'runtime':runtime,
+        'capabilities':{'device': runtime, 'cuda_visible_devices': os.environ.get('CUDA_VISIBLE_DEVICES', '')},
+    }).json()
     sid=registration['session_id']; task=registration.get('task') or {'backend':'torch_tiny'}
     if task.get('mode','train') == 'infer':
         from .inference_worker import run_inference_worker
@@ -17,7 +26,7 @@ def run_worker(args):
     backend=task.get('backend','torch_tiny'); a=get_training_backend(backend)
     model=task.get('model',{})
     spec=ModelSpec(model.get('id','tiny'),model.get('revision','local'),model.get('architecture','unknown'),task)
-    run=a.prepare(spec,ComputeIsland('worker','cpu',{}));
+    run=a.prepare(spec,ComputeIsland('worker',runtime,registration.get('capabilities',{})));
     max_units=max(1,int(getattr(args,'max_units',1)))
     completed=0; idle=0
     while completed < max_units:

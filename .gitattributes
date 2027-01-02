@@ -1,0 +1,3 @@
+# Evidence and runner hashes are computed over LF-terminated source bytes.
+docs/benchmarks/*.json text eol=lf
+scripts/run_route_a_speculative_benchmark.py text eol=lf

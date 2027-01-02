@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from inspect import signature
 from typing import Any, AsyncIterator
 
 import torch
@@ -20,16 +21,99 @@ class HfInferenceRun(PreparedInferenceRun):
     model_name: str
 
 
+class CachedGreedyDecoder:
+    """Request-local KV cache shared by sequential and block greedy decoding."""
+
+    def __init__(self, run: HfInferenceRun):
+        self.run = run
+        self.cache = None
+        self.history = []
+        self.keep = "logits_to_keep" in signature(run.model.forward).parameters
+
+    @torch.inference_mode()
+    def _next(self, prefix, draft):
+        if not prefix:
+            raise ValueError("empty_prefix")
+        # Drop rejected suffixes. The final prefix token must be recomputed
+        # when already cached: its logits predict the first proposed token.
+        reuse = 0
+        if self.cache is not None:
+            for a, b in zip(self.history, prefix[:-1]):
+                if a != b:
+                    break
+                reuse += 1
+            if reuse == 0:
+                self.cache = None
+            elif reuse < len(self.history):
+                if hasattr(self.cache, "crop"):
+                    self.cache.crop(reuse - len(self.history))
+                else:
+                    self.cache = None
+                    reuse = 0
+        self.history = list(prefix) + list(draft)
+        ids = torch.tensor([self.history[reuse:]], dtype=torch.long, device=self.run.device)
+        positions = len(draft) + 1
+        kwargs = {"logits_to_keep": positions} if self.keep else {}
+        output = self.run.model(input_ids=ids, use_cache=True, past_key_values=self.cache, **kwargs)
+        self.cache = output.past_key_values
+        if self.cache is None:
+            raise ValueError("backend_did_not_return_kv_cache")
+        return output.logits[0, -positions:].argmax(dim=-1).tolist()
+
+    def propose(self, prefix, count):
+        tokens = []
+        for _ in range(count):
+            tokens.append(self._next(list(prefix) + tokens, [])[0])
+        return tokens
+
+    def verify(self, prefix, draft):
+        tokens = self._next(prefix, draft)
+        return greedy_verify(draft, tokens[:-1], tokens[-1]).compact()
+
+
 class HfCausalInferenceAdapter:
+    def greedy_decoder(self, run: HfInferenceRun) -> CachedGreedyDecoder:
+        return CachedGreedyDecoder(run)
+
     def prepare(self, model_spec: ModelSpec, island: ComputeIsland) -> HfInferenceRun:
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
-        if island.runtime == "cuda" and not torch.cuda.is_available():
-            raise ValueError("cuda_runtime_unavailable")
-        device = torch.device("cuda" if island.runtime == "cuda" else "cpu")
         metadata = dict(model_spec.metadata)
+        requested = str(metadata.get("device", island.capabilities.get("device", island.runtime)))
+        if requested == "auto":
+            requested = "cuda" if torch.cuda.is_available() else "cpu"
+        if requested.startswith("cuda") and not torch.cuda.is_available():
+            raise ValueError("cuda_runtime_unavailable")
+        device = torch.device(requested)
+        dtype_name = str(metadata.get("dtype", "fp32")).lower()
+        dtype = {"fp16": torch.float16, "bf16": torch.bfloat16,
+                 "fp32": torch.float32}.get(dtype_name)
+        if dtype is None:
+            raise ValueError("unsupported_dtype")
+        if device.type == "cpu" and dtype in (torch.float16, torch.bfloat16):
+            dtype = torch.float32
         model_kwargs = {"revision": model_spec.revision} if model_spec.revision else {}
-        model = AutoModelForCausalLM.from_pretrained(model_spec.model_id, **model_kwargs).to(device)
+        model_kwargs["torch_dtype"] = dtype
+        quantization = str(metadata.get("quantization", "none")).lower()
+        if quantization not in {"nf4", "none"}:
+            raise ValueError("unsupported_quantization")
+        if quantization == "nf4":
+            if device.type != "cuda":
+                quantization = "none"
+            else:
+                try:
+                    import bitsandbytes  # noqa: F401
+                    from transformers import BitsAndBytesConfig
+                except ImportError as exc:
+                    raise ValueError("nf4_requires_bitsandbytes") from exc
+                model_kwargs["quantization_config"] = BitsAndBytesConfig(
+                    load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                    bnb_4bit_compute_dtype=dtype, bnb_4bit_use_double_quant=True)
+                model_kwargs["device_map"] = {"": device.index if device.index is not None
+                                              else torch.cuda.current_device()}
+        model = AutoModelForCausalLM.from_pretrained(model_spec.model_id, **model_kwargs)
+        if quantization != "nf4":
+            model = model.to(device)
         tokenizer_path = metadata.get("tokenizer_path", model_spec.model_id)
         tokenizer = AutoTokenizer.from_pretrained(tokenizer_path, revision=model_spec.revision or None)
         if tokenizer.pad_token_id is None:
@@ -54,7 +138,7 @@ class HfCausalInferenceAdapter:
         if attention_mask is not None:
             attention_mask = attention_mask.to(run.device)
         sequence = input_ids
-        with torch.no_grad():
+        with torch.inference_mode():
             for index in range(max(1, int(request.max_tokens))):
                 mask = torch.ones_like(sequence, device=run.device)
                 logits = run.model(input_ids=sequence, attention_mask=mask).logits[:, -1, :]
@@ -71,7 +155,9 @@ class HfCausalInferenceAdapter:
                     break
 
     def _probabilities(self, logits: torch.Tensor) -> tuple[tuple[float, ...], ...]:
-        values = torch.softmax(logits.float(), dim=-1).detach().cpu()
+        values = logits.float().detach().cpu()
+        if values.numel() and not torch.allclose(values.sum(dim=-1), torch.ones(values.shape[0]), atol=1e-4):
+            values = torch.softmax(values, dim=-1)
         return tuple(tuple(float(item) for item in row) for row in values)
 
     def propose_draft(self, run: HfInferenceRun, prefix_ids: list[int], k: int,
@@ -79,7 +165,7 @@ class HfCausalInferenceAdapter:
         ids = torch.tensor([prefix_ids], dtype=torch.long, device=run.device)
         chosen: list[int] = []
         distributions: list[tuple[float, ...]] = []
-        with torch.no_grad():
+        with torch.inference_mode():
             for _ in range(max(0, k)):
                 logits = run.model(input_ids=ids).logits[:, -1, :]
                 probs = torch.softmax(logits.float() / max(temperature, 1e-5), dim=-1)
@@ -94,7 +180,7 @@ class HfCausalInferenceAdapter:
         if not prefix_ids:
             prefix_ids = [run.tokenizer.bos_token_id or run.tokenizer.eos_token_id or 0]
         sequence = torch.tensor([prefix_ids + list(draft_token_ids)], dtype=torch.long, device=run.device)
-        with torch.no_grad():
+        with torch.inference_mode():
             logits = run.model(input_ids=sequence).logits[0]
         start = max(0, len(prefix_ids) - 1)
         rows = logits[start:start + len(draft_token_ids) + 1]
@@ -113,7 +199,7 @@ class HfCausalInferenceAdapter:
         if not prefix_ids:
             prefix_ids = [run.tokenizer.bos_token_id or run.tokenizer.eos_token_id or 0]
         sequence = torch.tensor([prefix_ids + list(draft_token_ids)], dtype=torch.long, device=run.device)
-        with torch.no_grad():
+        with torch.inference_mode():
             logits = run.model(input_ids=sequence).logits[0]
         start = max(0, len(prefix_ids) - 1)
         rows = logits[start:start + len(draft_token_ids) + 1]

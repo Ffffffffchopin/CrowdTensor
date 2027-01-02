@@ -14,30 +14,27 @@ checkpoint lineage, stale-update fencing, resumable artifacts, and the
 host/join workflow. Model execution stays with the upstream libraries that
 already know how to run the model.
 
-## Why It Works Over The WAN
+[Dual-GPU benchmarks](docs/benchmarks/README.md) · [CPU quickstart](#60-second-cpu-quickstart)
+
+## How CrowdTensor Handles Latency
 
 ### Decoupled training
 
-Each Compute Island runs several local optimizer steps through
-`Transformers`, `PEFT`, `QLoRA`, `FSDP2`, or another registered backend. Islands
-exchange only the pseudo-gradient
-`pseudo_grad = w_base - w_final` at bounded synchronization points. The
-streaming `.ctpack` path measured **3.87x INT8 compression** with FP32/INT8
-loss differences below **0.0005** on the deterministic gate.
+Each compute island runs several optimizer steps locally. With Transformers
+and PEFT the frozen base stays on the worker. Workers download a trainable
+checkpoint and upload only the pseudo-gradient `w_base - w_final`. The host
+aggregates these updates one tensor at a time.
 
 ### O(K) speculative inference
 
-A local Draft model proposes a short token block. An independent remote Target
-Worker performs verification and rejection sampling while keeping its full
-vocabulary logits local. The wire response contains only accepted token IDs and
-metadata, typically **117--140 bytes**, never a multi-megabyte vocabulary
-matrix. The 150 ms protocol benchmark reduced round trips by **4.0x**; an
-incompatible Draft automatically falls back to Target-only generation.
+A local draft model proposes up to K tokens. A target worker verifies them
+in one forward pass and returns token IDs and counters, not vocabulary-sized
+logits. Only the result is O(K): the request also carries the prefix.
 
 ### Outbound-only and engine-neutral
 
-Contributors join with `crowdtensor join ct1_...`; no port forwarding is
-required. The framework-neutral core is **423 lines** and does not import a
+Contributors join with `crowdtensor join ct1_...` and need no inbound ports.
+They must be able to reach the host. The **423-line** core does not import a
 numerical framework. Execution is delegated to `Transformers`, `PEFT`,
 `vLLM`, `SGLang`, `llama.cpp`, or `Ollama` through lazy adapters.
 
@@ -48,7 +45,7 @@ numerical framework. Execution is delegated to `Transformers`, `PEFT`,
        outbound HTTP control + resumable binary artifact plane
           /                    |                         \
    CPU Compute Island    GPU Compute Island       OpenAI-compatible engine
-   HF/PEFT backend       upstream sharding        vLLM / SGLang / llama.cpp
+   TinyTorch backend     Transformers + PEFT      vLLM / SGLang / llama.cpp
 
   CrowdTensor layer: scheduling, recovery, weak-network protocols, receipts
   Execution layer:  upstream model/runtime libraries inside each island
@@ -75,21 +72,24 @@ Terminal 2, paste the invite printed by the host:
 crowdtensor join ct1_... --work-dir /tmp/ct-worker --max-units 1
 ```
 
-The host writes `checkpoint_1.ctpack`. For a local Hugging Face LoRA run,
-replace the paths in `examples/train_hf_lora.yaml`, then export a standard PEFT
-adapter after training:
+The demo writes `/tmp/ct-host/artifacts/checkpoint_1.ctpack`. For a separate
+LoRA run, install the `hf` extra and set local paths in
+`examples/train_hf_lora.yaml`. Export the resulting LoRA checkpoint, not
+the TinyTorch checkpoint:
 
 ```bash
 crowdtensor export --config examples/train_hf_lora.yaml \
   --checkpoint /path/to/checkpoint.ctpack --output ./adapter
 ```
 
-The repository intentionally does not download model weights or datasets.
+The CPU demo and tests do not download models or datasets. The optional
+GPU benchmark scripts fetch pinned upstream assets.
 
 ## Inference Quickstart
 
-`examples/serve_openai_proxy.yaml` joins existing `vLLM`, `SGLang`,
-`llama.cpp`, or Ollama OpenAI-compatible endpoints behind one host:
+Set the endpoint and model in `examples/serve_openai_proxy.yaml` to match
+an existing OpenAI-compatible engine. Run each command in its own terminal,
+using the invite printed by the host:
 
 ```bash
 crowdtensor host --config examples/serve_openai_proxy.yaml --port 8765
@@ -102,11 +102,54 @@ curl http://127.0.0.1:8765/v1/chat/completions \
 For split speculative decoding, set a smaller compatible `draft_model` in
 `examples/serve_hf_speculative.yaml`. The host runs Draft locally, an
 independent Target Worker verifies over outbound HTTP, and the host forwards
-accepted tokens as OpenAI SSE. Only O(K) metadata crosses the control channel.
+accepted tokens as OpenAI SSE. These examples use loopback by default.
+
+## Real Dual-GPU Benchmarks (2 × Tesla T4)
+
+Two runs on one host. [Raw records, full curves and offline checks](docs/benchmarks/README.md).
+
+### Collaborative LoRA DiLoCo
+
+Qwen2.5-0.5B-Instruct, 768 GSM8K training examples, 128 held out. The six-round
+NLL curves started at **1.5663**. Final generation was scored separately.
+
+| Path | Round 6 NLL | GSM8K exact | Training time | Delta files |
+| --- | ---: | ---: | ---: | ---: |
+| Base | n/a | 42/128 | n/a | n/a |
+| Centralized, 1 GPU | 0.8676 | 30/128 | 114.13 s | n/a |
+| DiLoCo FP32, 2 GPUs | 0.8742 | 35/128 | 74.12 s | 52.46 MB |
+| DiLoCo INT8, 2 GPUs | 0.8741 | 38/128 | 72.22 s | 13.80 MB |
+
+INT8 reduced delta size **3.80x** to 1.15 MB per update. The round 6 NLL
+gap to FP32 was 0.000065. **1.58x** compares training time only. No tuned
+path beat the base on exact match. A separate 192-tensor PEFT reload control
+had zero logit error; the original run's 0.203125 discrepancy remains unresolved.
+
+### Split Speculative Inference
+
+Qwen2.5-0.5B-Instruct FP16 draft (0.95 GiB peak) and 7B-Instruct NF4 target
+(5.33 GiB peak). Five prompts, 64 tokens each, greedy decoding with KV caches.
+
+| Path | Logical round trips | Seconds | Tokens/s |
+| --- | ---: | ---: | ---: |
+| Target local compute | 0 | 16.779 | 19.07 |
+| Target per-token lockstep, 150 ms | 320 | 73.856 | 4.33 |
+| Split, K=4, 150 ms | 104 | 37.454 | 8.54 |
+
+Split matched **320/320** target tokens, accepted 53.17% of proposals and
+cut round trips by **67.5%**. Verification results averaged **173.94 B**.
+Speedup was **1.972x** overall (math 2.476x, JSON 2.573x, Python 2.075x).
+
+This compares protocols requiring cross-node synchronization, with 150 ms
+RTT injected over loopback HTTP. It does **not** measure a speedup over a
+remote server streaming a full response to one request.
 
 ## Reproducible Verification Gates
 
+Run the **60 CPU and evidence checks** from the repository root:
+
 ```bash
+python -m pip install -e '.[dev,server,aggregation,hf]'
 CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 TOKENIZERS_PARALLELISM=false python -m pytest -v tests
 ```
@@ -118,14 +161,11 @@ TOKENIZERS_PARALLELISM=false python -m pytest -v tests
 | 3 | 423-line framework-free core and CLI startup with no heavyweight imports |
 | 4 | Local Transformers + PEFT LoRA, zero-config model metadata, standard PEFT export, independent reload logits error `0.0` |
 | 5A | OpenAI JSON/SSE, engine proxy for vLLM/SGLang/llama.cpp/Ollama, `dead-a -> healthy-b` HTTP 200 failover |
-| 5B | 117--140 B O(K) responses, greedy token equality, Leviathan L1 error `< 0.03`, 1-layer Draft / 2-layer Target split SSE, 38.5% acceptance, 4.0x fewer protocol round trips at 150 ms |
+| 5B | Greedy token equality, sampled rejection test L1 `< 0.03`, 1-layer draft / 2-layer target split SSE, synthetic fixed-delay check (16 vs 4 rounds) |
 
-These are bounded CPU and local-protocol gates. They do **not** claim
-production multi-host GPU throughput, large-model quality, or hosted
-accelerator availability. Real 0.5B--32B multi-GPU benchmarks are a future
-measurement, not a current capability claim. Historical Kimi K3 and Qwen
-235B--397B experiments are intentionally excluded from the public product
-surface and remain in the preserved archive branch.
+These CPU checks validate the protocols and archived measurements. They do
+not rerun the GPU experiments. Historical large-model prototypes are
+[archived separately](docs/archive.md).
 
 ## Project Shape
 
@@ -141,8 +181,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) and
 
 ## Roadmap
 
-1. Publish small real GPU island benchmarks with explicit hardware and network
-   disclosures.
+1. Compare split verification with continuous remote streaming across real hosts.
 2. Add an upstream FSDP2/TorchTitan island launcher without moving model code
    into `core`.
 3. Add S3/R2 and optional P2P artifact-plane implementations.

@@ -1,0 +1,6 @@
+include ARCHITECTURE.md CHANGELOG.md CODE_OF_CONDUCT.md CONTRIBUTING.md RELEASE_NOTES.md ROADMAP.md SECURITY.md
+recursive-include docs *.md
+include docs/benchmarks/route_a_*.json
+include examples/*.yaml
+include scripts/check_repository.py scripts/evaluate_peft.py scripts/run_route_a_*.py
+include tests/fixtures/*.py

@@ -52,9 +52,10 @@ The public endpoint is OpenAI-compatible JSON or SSE. With `draft_model`, the
 Host runs the small Draft adapter and submits `verify_draft` Work Units to an
 independent outbound Target Worker. Speculative verification keeps the full
 vocabulary on the target side. The wire response contains only accepted token
-IDs, an optional correction/bonus token, and counters: O(K), not O(K *
-vocabulary). Unavailable or incompatible Draft execution falls back to normal
-Target-only generation.
+IDs, an optional correction/bonus token, and counters. This O(K) bound
+applies to the result, not the prefix or any draft distributions in the
+request. The benchmark checks tokenizer mappings and prompt encodings before
+greedy decoding.
 
 ## Adding Integrations
 
@@ -65,6 +66,6 @@ new integration.
 
 ## Evidence Boundary
 
-The repository's Gate 1--5B tests are deterministic CPU/protocol gates. They
-do not claim a production multi-host GPU benchmark, large-model quality, or
-availability of any hosted accelerator.
+Gates 1 through 5B exercise CPU models and local protocols. The separate
+[dual-GPU records](docs/benchmarks/README.md) measure training and inference
+on one host. Neither is a production multi-host GPU benchmark.

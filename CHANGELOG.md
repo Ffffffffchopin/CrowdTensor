@@ -1,11 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
-- Added a real split speculative path: a local Draft proposes tokens while an
-  independent outbound Target Worker performs compact O(K) verification.
-- Added release-boundary checks for the public tree and documented the active
-  compatibility surface separately from historical research artifacts.
+- Published [dual-T4 training, reload and inference records](docs/benchmarks/README.md)
+  with a standard-library verifier. The network experiment measures a
+  simulated lockstep protocol, not a multi-host deployment.
+- Added request-local KV caching for greedy decoding and block verification,
+  explicit CUDA device selection, and optional NF4 inference.
+- Corrected prompt masking for left-padded batches, preserved precision-sensitive
+  model buffers and added bytewise PEFT export/reload checks in evaluation mode.
+- Extended CPU regression coverage and made the release workflow distinguish
+  final version tags from prereleases.
 
 ## 0.3.0a2
 

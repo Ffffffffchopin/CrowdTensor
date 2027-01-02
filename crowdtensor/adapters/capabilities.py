@@ -234,7 +234,7 @@ def _discover_jax_tpu_groups(*, run_microbenchmark: bool) -> list[dict[str, Any]
             per_device_in_use.append(min(limit, in_use))
     memory_source = "jax_memory_stats"
     if len(per_device_limits) != len(devices):
-        # Kaggle v5e runtimes do not consistently expose memory_stats(). The
+        # Some v5e runtimes do not consistently expose memory_stats(). The
         # documented 16 GiB/core capacity is retained with an explicit source.
         per_device_limits = [16 * 1024**3 for _ in devices]
         per_device_in_use = [0 for _ in devices]

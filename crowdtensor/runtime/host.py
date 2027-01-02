@@ -25,7 +25,7 @@ def run_host(args):
         base=root/'base.ctpack'
         from ..backends.registry import get_training_backend
         adapter=get_training_backend(backend_name)
-        run=adapter.prepare(spec,ComputeIsland('host','cpu',{}))
+        run=adapter.prepare(spec,ComputeIsland('host',str(task.get('host_runtime','cpu')),{}))
         if not hasattr(adapter,'write_checkpoint'):
             raise SystemExit('backend_cannot_write_checkpoint')
         adapter.write_checkpoint(run,base)

@@ -1,0 +1,1103 @@
+{
+  "base": {
+    "batch_size": 4,
+    "exact_match_rate": 0.328125,
+    "exact_matches": 42,
+    "exact_total": 128,
+    "examples": [
+      {
+        "expected": "18",
+        "generated": "To solve Janet's daily earnings from selling the remaining eggs, we need to follow these steps:\n\n1. **Calculate the total number of eggs laid by the ducks each day:**\n   - Janet has 16 eggs laid per day.\n   - She eats 3 eggs for breakfast every morning.\n   - She bakes muffins for her friends every day with 4 muffins.\n   \n   Therefore, the total number of eggs laid is:\n   \\[\n   16 + 3 + 4 = 23 \\text{ eggs}\n   \\]\n\n2. **Determine how many eggs are sold at the farmers' market each day:**\n   - Janet sells all the remaining eggs at the farmers' market.\n   - The number of eggs left after breakfast and baking is:\n     \\[\n     23 - (3 + 4) = 20 \\text{ eggs}\n     \\]\n   - Each egg is sold for $2.\n\n3. **Calculate the daily earnings from selling the remaining eggs:**\n   - The daily earnings are calculated as follows:\n     \\[\n     20 \\text{ eggs} \\times \\$2/\\text{egg} = \\$40\n     \\]\n\nThus, Janet makes $\\boxed",
+        "predicted": "40",
+        "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJanet’s ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. She sells the remainder at the farmers' market daily for $2 per fresh duck egg. How much in dollars does she make every day at the farmers' market?<|im_end|>\n<|im_start|>assistant\n"
+      },
+      {
+        "expected": "3",
+        "generated": "To solve the problem, let's break down the information given:\n\n1. A robe requires 2 bolts of blue fiber.\n2. The amount of white fiber required is half that of blue fiber.\n\nFirst, we calculate the amount of white fiber needed:\n\\[ \\text{White fiber} = \\frac{\\text{Blue fiber}}{2} = \\frac{2}{2} = 1 \\text{ bolt} \\]\n\nNow, we add the number of blue and white fibers to find the total number of bolts needed for one robe:\n\\[ \\text{Total bolts} = \\text{Blue fibers} + \\text{White fibers} = 2 + 1 = 3 \\text{ bolts} \\]\n\nSo, the total number of bolts needed for one robe is **3**.",
+        "predicted": "3",
+        "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nA robe takes 2 bolts of blue fiber and half that much white fiber.  How many bolts in total does it take?<|im_end|>\n<|im_start|>assistant\n"
+      },
+      {
+        "expected": "70000",
+        "generated": "To determine Josh's profit from flipping his house, we need to follow these steps:\n\n1. **Calculate the total cost of the house:**\n   - Cost of the house: \\$80,000\n   - Cost of repairs: \\$50,000\n\n   Total cost = Cost of the house + Cost of repairs\n   \\[\n   \\text{Total cost} = \\$80,000 + \\$50,000 = \\$130,000\n   \\]\n\n2. **Determine the increase in value due to repairs:**\n   The problem states that the value of the house increased by 150%.\n\n   Increase in value = 150% of the original cost\n   \\[\n   \\text{Increase in value} = 150\\% \\times \\$80,000 = 1.5 \\times \\$80,000 = \\$120,000\n   \\]\n\n3. **Calculate the new value of the house after repairs:**\n   New value = Original value + Increase in value\n   \\[\n   \\text{New value} = \\$80,000 + \\$1",
+        "predicted": "1",
+        "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJosh decides to try flipping a house.  He buys a house for $80,000 and then puts in $50,000 in repairs.  This increased the value of the house by 150%.  How much profit did he make?<|im_end|>\n<|im_start|>assistant\n"
+      }
+    ],
+    "max_new_tokens": 256,
+    "nll": 1.5661663799920713,
+    "ppl": 4.7882566067909105,
+    "tokens": 21873
+  },
+  "centralized": {
+    "checkpoint": "artifacts/centralized/checkpoint_6.ctpack",
+    "checkpoint_paths": [
+      "artifacts/checkpoint_0.ctpack",
+      "artifacts/centralized/checkpoint_1.ctpack",
+      "artifacts/centralized/checkpoint_2.ctpack",
+      "artifacts/centralized/checkpoint_3.ctpack",
+      "artifacts/centralized/checkpoint_4.ctpack",
+      "artifacts/centralized/checkpoint_5.ctpack",
+      "artifacts/centralized/checkpoint_6.ctpack"
+    ],
+    "eval": {
+      "batch_size": 4,
+      "exact_match_rate": 0.234375,
+      "exact_matches": 30,
+      "exact_total": 128,
+      "examples": [
+        {
+          "expected": "18",
+          "generated": "She has 3+4=<<3+4=7>>7 eggs to sell.\nSo she makes 7*2=$<<7*2=14>>14 dollars every day.\n#### 14",
+          "predicted": "14",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJanet’s ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. She sells the remainder at the farmers' market daily for $2 per fresh duck egg. How much in dollars does she make every day at the farmers' market?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "3",
+          "generated": "It takes 1*2=<<1*2=2>>2 bolts of blue fiber.\nIt takes 1/2*2=<<1/2*2=1>>1 bolt of white fiber.\nSo it takes 2+1=<<2+1=3>>3 bolts of fabric in total.\n#### 3",
+          "predicted": "3",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nA robe takes 2 bolts of blue fiber and half that much white fiber.  How many bolts in total does it take?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "70000",
+          "generated": "The house was worth $80,000 + $50,000 = $<<80000+50000=130000>>130,000.\nHe made a profit of $130,000 - $130,000 = $<<130000-130000=-10000>>-10000.\n#### -10000",
+          "predicted": "-10000",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJosh decides to try flipping a house.  He buys a house for $80,000 and then puts in $50,000 in repairs.  This increased the value of the house by 150%.  How much profit did he make?<|im_end|>\n<|im_start|>assistant\n"
+        }
+      ],
+      "max_new_tokens": 256,
+      "nll": 0.8679656831591304,
+      "ppl": 2.3820600562794576,
+      "tokens": 21873
+    },
+    "rounds": [
+      {
+        "loss_end": 0.6550305187702179,
+        "loss_start": 2.235505372285843,
+        "round": 1,
+        "round_seconds": 19.049576084000023,
+        "samples": 64,
+        "worker": 0
+      },
+      {
+        "loss_end": 0.4031100645661354,
+        "loss_start": 0.6054188758134842,
+        "round": 1,
+        "samples": 64,
+        "worker": 1
+      },
+      {
+        "loss_end": 0.3808034211397171,
+        "loss_start": 0.3748789131641388,
+        "round": 2,
+        "round_seconds": 18.562615444000016,
+        "samples": 64,
+        "worker": 0
+      },
+      {
+        "loss_end": 0.3952976167201996,
+        "loss_start": 0.3807593360543251,
+        "round": 2,
+        "samples": 64,
+        "worker": 1
+      },
+      {
+        "loss_end": 0.4804126173257828,
+        "loss_start": 0.40295999497175217,
+        "round": 3,
+        "round_seconds": 18.52416869000001,
+        "samples": 64,
+        "worker": 0
+      },
+      {
+        "loss_end": 0.38324280083179474,
+        "loss_start": 0.5011087879538536,
+        "round": 3,
+        "samples": 64,
+        "worker": 1
+      },
+      {
+        "loss_end": 0.3708496391773224,
+        "loss_start": 0.4112054109573364,
+        "round": 4,
+        "round_seconds": 18.93948602599994,
+        "samples": 64,
+        "worker": 0
+      },
+      {
+        "loss_end": 0.5395205393433571,
+        "loss_start": 0.3833767920732498,
+        "round": 4,
+        "samples": 64,
+        "worker": 1
+      },
+      {
+        "loss_end": 0.3975430577993393,
+        "loss_start": 0.42024000734090805,
+        "round": 5,
+        "round_seconds": 18.60203927000009,
+        "samples": 64,
+        "worker": 0
+      },
+      {
+        "loss_end": 0.3994065523147583,
+        "loss_start": 0.3112277090549469,
+        "round": 5,
+        "samples": 64,
+        "worker": 1
+      },
+      {
+        "loss_end": 0.40622779726982117,
+        "loss_start": 0.35935555398464203,
+        "round": 6,
+        "round_seconds": 18.684150724000006,
+        "samples": 64,
+        "worker": 0
+      },
+      {
+        "loss_end": 0.3882005661725998,
+        "loss_start": 0.3931955471634865,
+        "round": 6,
+        "samples": 64,
+        "worker": 1
+      }
+    ]
+  },
+  "completed": true,
+  "compression": {
+    "int8_blockwise_delta_bytes": 13795668,
+    "measured_compression_ratio": 3.80282767025127,
+    "per_work_unit_bytes": {
+      "int8_blockwise": [
+        1149639,
+        1149639,
+        1149639,
+        1149639,
+        1149639,
+        1149639,
+        1149639,
+        1149639,
+        1149639,
+        1149639,
+        1149639,
+        1149639
+      ],
+      "raw_fp32": [
+        4371879,
+        4371879,
+        4371879,
+        4371879,
+        4371879,
+        4371879,
+        4371879,
+        4371879,
+        4371879,
+        4371879,
+        4371879,
+        4371879
+      ]
+    },
+    "raw_fp32_delta_bytes": 52462548
+  },
+  "data": {
+    "heldout_rows": 128,
+    "heldout_sha256": "4b5495494af255ef498a45c07a527471467654eceada2e783d0462629c6bebf5",
+    "revision": "740312add88f781978c0658806c59bc2815b9866",
+    "train_rows": 768,
+    "train_sha256": "3a587feff77716eab6d7412c5ea169f9c8ae910f09da59c29fab49217a2d864d"
+  },
+  "diloco_int8_blockwise": {
+    "checkpoint": "artifacts/int8_blockwise/checkpoint_6.ctpack",
+    "checkpoint_paths": [
+      "artifacts/int8_blockwise/checkpoint_0.ctpack",
+      "artifacts/int8_blockwise/checkpoint_1.ctpack",
+      "artifacts/int8_blockwise/checkpoint_2.ctpack",
+      "artifacts/int8_blockwise/checkpoint_3.ctpack",
+      "artifacts/int8_blockwise/checkpoint_4.ctpack",
+      "artifacts/int8_blockwise/checkpoint_5.ctpack",
+      "artifacts/int8_blockwise/checkpoint_6.ctpack"
+    ],
+    "codec": "int8_blockwise",
+    "eval": {
+      "batch_size": 4,
+      "exact_match_rate": 0.296875,
+      "exact_matches": 38,
+      "exact_total": 128,
+      "examples": [
+        {
+          "expected": "18",
+          "generated": "She has 3+4=<<3+4=7>>7 days of work.\nSo she makes 7*16=$<<7*16=112>>112 eggs.\nThat means she makes 112*2=$<<112*2=224>>224 selling eggs.\n#### 224",
+          "predicted": "224",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJanet’s ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. She sells the remainder at the farmers' market daily for $2 per fresh duck egg. How much in dollars does she make every day at the farmers' market?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "3",
+          "generated": "The number of blue bolts is 2*2=<<2*2=4>>4.\nThe number of white bolts is 1/2*2=<<1/2*2=1>>1.\nTherefore, the total number of bolts needed is 4+1=<<4+1=5>>5.\n#### 5",
+          "predicted": "5",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nA robe takes 2 bolts of blue fiber and half that much white fiber.  How many bolts in total does it take?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "70000",
+          "generated": "The total cost of the house was $80,000 + $50,000 = $<<80000+50000=130000>>130,000.\nThe increase in value is $130,000 * .15 = $<<130000*0.15=19500>>195,000.\nSo his profit from selling the house is $195,000 - $130,000 = $<<195000-130000=65000>>65,000.\n#### 65000",
+          "predicted": "65000",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJosh decides to try flipping a house.  He buys a house for $80,000 and then puts in $50,000 in repairs.  This increased the value of the house by 150%.  How much profit did he make?<|im_end|>\n<|im_start|>assistant\n"
+        }
+      ],
+      "max_new_tokens": 256,
+      "nll": 0.874222445394235,
+      "ppl": 2.3970107624151056,
+      "tokens": 21873
+    },
+    "execution_mode": "parallel",
+    "ready": [
+      {
+        "event": "ready",
+        "gpu": 1,
+        "trainable": 1081344
+      },
+      {
+        "event": "ready",
+        "gpu": 0,
+        "trainable": 1081344
+      }
+    ],
+    "rounds": [
+      {
+        "checkpoint_bytes": 4371879,
+        "checkpoint_id": "checkpoint_1",
+        "delta_bytes": 2299278,
+        "events": [
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 1149639,
+            "elapsed": 10.284167011000136,
+            "event": "done",
+            "gpu": 1,
+            "loss_end": 0.8448683172464371,
+            "loss_start": 1.3151178807020187,
+            "round": 0,
+            "samples": 64,
+            "tokens": 15064
+          },
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 1149639,
+            "elapsed": 10.409246503000077,
+            "event": "done",
+            "gpu": 0,
+            "loss_end": 0.6550305187702179,
+            "loss_start": 2.235505372285843,
+            "round": 0,
+            "samples": 64,
+            "tokens": 15543
+          }
+        ],
+        "round": 1
+      },
+      {
+        "checkpoint_bytes": 4371879,
+        "checkpoint_id": "checkpoint_2",
+        "delta_bytes": 2299278,
+        "events": [
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 1149639,
+            "elapsed": 9.274804586000073,
+            "event": "done",
+            "gpu": 0,
+            "loss_end": 0.4082266613841057,
+            "loss_start": 0.6819781213998795,
+            "round": 1,
+            "samples": 64,
+            "tokens": 15040
+          },
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 1149639,
+            "elapsed": 9.44949524399999,
+            "event": "done",
+            "gpu": 1,
+            "loss_end": 0.4408341720700264,
+            "loss_start": 0.6128577068448067,
+            "round": 1,
+            "samples": 64,
+            "tokens": 15914
+          }
+        ],
+        "round": 2
+      },
+      {
+        "checkpoint_bytes": 4371879,
+        "checkpoint_id": "checkpoint_3",
+        "delta_bytes": 2299278,
+        "events": [
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 1149639,
+            "elapsed": 9.445856620000086,
+            "event": "done",
+            "gpu": 0,
+            "loss_end": 0.5096264779567719,
+            "loss_start": 0.5084622949361801,
+            "round": 2,
+            "samples": 64,
+            "tokens": 15460
+          },
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 1149639,
+            "elapsed": 9.490972060000104,
+            "event": "done",
+            "gpu": 1,
+            "loss_end": 0.41149236261844635,
+            "loss_start": 0.631695955991745,
+            "round": 2,
+            "samples": 64,
+            "tokens": 14906
+          }
+        ],
+        "round": 3
+      },
+      {
+        "checkpoint_bytes": 4371879,
+        "checkpoint_id": "checkpoint_4",
+        "delta_bytes": 2299278,
+        "events": [
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 1149639,
+            "elapsed": 9.400647414000105,
+            "event": "done",
+            "gpu": 1,
+            "loss_end": 0.5482980608940125,
+            "loss_start": 0.41666319593787193,
+            "round": 3,
+            "samples": 64,
+            "tokens": 14558
+          },
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 1149639,
+            "elapsed": 9.480244789000153,
+            "event": "done",
+            "gpu": 0,
+            "loss_end": 0.3892851173877716,
+            "loss_start": 0.4524535834789276,
+            "round": 3,
+            "samples": 64,
+            "tokens": 15667
+          }
+        ],
+        "round": 4
+      },
+      {
+        "checkpoint_bytes": 4371879,
+        "checkpoint_id": "checkpoint_5",
+        "delta_bytes": 2299278,
+        "events": [
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 1149639,
+            "elapsed": 9.384352692999983,
+            "event": "done",
+            "gpu": 0,
+            "loss_end": 0.4156340956687927,
+            "loss_start": 0.4430168718099594,
+            "round": 4,
+            "samples": 64,
+            "tokens": 14589
+          },
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 1149639,
+            "elapsed": 9.429606626000123,
+            "event": "done",
+            "gpu": 1,
+            "loss_end": 0.42309172451496124,
+            "loss_start": 0.34486567974090576,
+            "round": 4,
+            "samples": 64,
+            "tokens": 14863
+          }
+        ],
+        "round": 5
+      },
+      {
+        "checkpoint_bytes": 4371879,
+        "checkpoint_id": "checkpoint_6",
+        "delta_bytes": 2299278,
+        "events": [
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 1149639,
+            "elapsed": 9.355363394000051,
+            "event": "done",
+            "gpu": 0,
+            "loss_end": 0.41632696986198425,
+            "loss_start": 0.37542039155960083,
+            "round": 5,
+            "samples": 64,
+            "tokens": 14122
+          },
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 1149639,
+            "elapsed": 9.439074177999828,
+            "event": "done",
+            "gpu": 1,
+            "loss_end": 0.4043746814131737,
+            "loss_start": 0.3994927406311035,
+            "round": 5,
+            "samples": 64,
+            "tokens": 14048
+          }
+        ],
+        "round": 6
+      }
+    ],
+    "total_delta_bytes": 13795668,
+    "visible_gpu_count": 2,
+    "worker_gpu_ids": [
+      0,
+      1
+    ]
+  },
+  "diloco_raw_fp32": {
+    "checkpoint": "artifacts/raw_fp32/checkpoint_6.ctpack",
+    "checkpoint_paths": [
+      "artifacts/raw_fp32/checkpoint_0.ctpack",
+      "artifacts/raw_fp32/checkpoint_1.ctpack",
+      "artifacts/raw_fp32/checkpoint_2.ctpack",
+      "artifacts/raw_fp32/checkpoint_3.ctpack",
+      "artifacts/raw_fp32/checkpoint_4.ctpack",
+      "artifacts/raw_fp32/checkpoint_5.ctpack",
+      "artifacts/raw_fp32/checkpoint_6.ctpack"
+    ],
+    "codec": "raw_fp32",
+    "eval": {
+      "batch_size": 4,
+      "exact_match_rate": 0.2734375,
+      "exact_matches": 35,
+      "exact_total": 128,
+      "examples": [
+        {
+          "expected": "18",
+          "generated": "She has 3+4=<<3+4=7>>7 days of work.\nSo she makes 7*16=$<<7*16=112>>112 eggs.\nThat means she makes 112*2=$<<112*2=224>>224 selling eggs.\n#### 224",
+          "predicted": "224",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJanet’s ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. She sells the remainder at the farmers' market daily for $2 per fresh duck egg. How much in dollars does she make every day at the farmers' market?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "3",
+          "generated": "The number of blue bolts is 2*2=<<2*2=4>>4.\nThe number of white bolts is 1/2*2=<<1/2*2=1>>1.\nTherefore, the total number of bolts needed is 4+1=<<4+1=5>>5.\n#### 5",
+          "predicted": "5",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nA robe takes 2 bolts of blue fiber and half that much white fiber.  How many bolts in total does it take?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "70000",
+          "generated": "The total cost of the house was $80,000 + $50,000 = $<<80000+50000=130000>>130,000.\nThe increase in value is $130,000 * .15 = $<<130000*0.15=19500>>195,000.\nSo his profit from selling the house is $195,000 - $130,000 = $<<195000-130000=65000>>65,000.\n#### 65000",
+          "predicted": "65000",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJosh decides to try flipping a house.  He buys a house for $80,000 and then puts in $50,000 in repairs.  This increased the value of the house by 150%.  How much profit did he make?<|im_end|>\n<|im_start|>assistant\n"
+        }
+      ],
+      "max_new_tokens": 256,
+      "nll": 0.8752140846074987,
+      "ppl": 2.3993889112196576,
+      "tokens": 21873
+    },
+    "execution_mode": "parallel",
+    "ready": [
+      {
+        "event": "ready",
+        "gpu": 1,
+        "trainable": 1081344
+      },
+      {
+        "event": "ready",
+        "gpu": 0,
+        "trainable": 1081344
+      }
+    ],
+    "rounds": [
+      {
+        "checkpoint_bytes": 4371879,
+        "checkpoint_id": "checkpoint_1",
+        "delta_bytes": 8743758,
+        "events": [
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 4371879,
+            "elapsed": 10.180330462999905,
+            "event": "done",
+            "gpu": 1,
+            "loss_end": 0.8448683172464371,
+            "loss_start": 1.3151178807020187,
+            "round": 0,
+            "samples": 64,
+            "tokens": 15064
+          },
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 4371879,
+            "elapsed": 10.517433308000022,
+            "event": "done",
+            "gpu": 0,
+            "loss_end": 0.6550305187702179,
+            "loss_start": 2.235505372285843,
+            "round": 0,
+            "samples": 64,
+            "tokens": 15543
+          }
+        ],
+        "round": 1
+      },
+      {
+        "checkpoint_bytes": 4371879,
+        "checkpoint_id": "checkpoint_2",
+        "delta_bytes": 8743758,
+        "events": [
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 4371879,
+            "elapsed": 9.702324004000047,
+            "event": "done",
+            "gpu": 1,
+            "loss_end": 0.4405048191547394,
+            "loss_start": 0.6127357184886932,
+            "round": 1,
+            "samples": 64,
+            "tokens": 15914
+          },
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 4371879,
+            "elapsed": 10.017177195000045,
+            "event": "done",
+            "gpu": 0,
+            "loss_end": 0.4082310348749161,
+            "loss_start": 0.6823089048266411,
+            "round": 1,
+            "samples": 64,
+            "tokens": 15040
+          }
+        ],
+        "round": 2
+      },
+      {
+        "checkpoint_bytes": 4371879,
+        "checkpoint_id": "checkpoint_3",
+        "delta_bytes": 8743758,
+        "events": [
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 4371879,
+            "elapsed": 9.707917294999902,
+            "event": "done",
+            "gpu": 1,
+            "loss_end": 0.41157425194978714,
+            "loss_start": 0.6313911080360413,
+            "round": 2,
+            "samples": 64,
+            "tokens": 14906
+          },
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 4371879,
+            "elapsed": 10.174684218000039,
+            "event": "done",
+            "gpu": 0,
+            "loss_end": 0.5097487643361092,
+            "loss_start": 0.5085700750350952,
+            "round": 2,
+            "samples": 64,
+            "tokens": 15460
+          }
+        ],
+        "round": 3
+      },
+      {
+        "checkpoint_bytes": 4371879,
+        "checkpoint_id": "checkpoint_4",
+        "delta_bytes": 8743758,
+        "events": [
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 4371879,
+            "elapsed": 9.497489653000002,
+            "event": "done",
+            "gpu": 1,
+            "loss_end": 0.5489154905080795,
+            "loss_start": 0.41664471104741096,
+            "round": 3,
+            "samples": 64,
+            "tokens": 14558
+          },
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 4371879,
+            "elapsed": 9.89470355200001,
+            "event": "done",
+            "gpu": 0,
+            "loss_end": 0.38979440927505493,
+            "loss_start": 0.45221226662397385,
+            "round": 3,
+            "samples": 64,
+            "tokens": 15667
+          }
+        ],
+        "round": 4
+      },
+      {
+        "checkpoint_bytes": 4371879,
+        "checkpoint_id": "checkpoint_5",
+        "delta_bytes": 8743758,
+        "events": [
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 4371879,
+            "elapsed": 9.715080083999965,
+            "event": "done",
+            "gpu": 1,
+            "loss_end": 0.42371492087841034,
+            "loss_start": 0.34455738961696625,
+            "round": 4,
+            "samples": 64,
+            "tokens": 14863
+          },
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 4371879,
+            "elapsed": 10.021178292000059,
+            "event": "done",
+            "gpu": 0,
+            "loss_end": 0.4158790335059166,
+            "loss_start": 0.4434242993593216,
+            "round": 4,
+            "samples": 64,
+            "tokens": 14589
+          }
+        ],
+        "round": 5
+      },
+      {
+        "checkpoint_bytes": 4371879,
+        "checkpoint_id": "checkpoint_6",
+        "delta_bytes": 8743758,
+        "events": [
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 4371879,
+            "elapsed": 9.459107992999975,
+            "event": "done",
+            "gpu": 1,
+            "loss_end": 0.40386436879634857,
+            "loss_start": 0.39910295605659485,
+            "round": 5,
+            "samples": 64,
+            "tokens": 14048
+          },
+          {
+            "base_bytes": 4371879,
+            "delta_bytes": 4371879,
+            "elapsed": 9.774253942999962,
+            "event": "done",
+            "gpu": 0,
+            "loss_end": 0.4159827381372452,
+            "loss_start": 0.3753042370080948,
+            "round": 5,
+            "samples": 64,
+            "tokens": 14122
+          }
+        ],
+        "round": 6
+      }
+    ],
+    "total_delta_bytes": 52462548,
+    "visible_gpu_count": 2,
+    "worker_gpu_ids": [
+      0,
+      1
+    ]
+  },
+  "exported_adapter": {
+    "files": [
+      {
+        "bytes": 5206,
+        "name": "README.md"
+      },
+      {
+        "bytes": 1132,
+        "name": "adapter_config.json"
+      },
+      {
+        "bytes": 4350392,
+        "name": "adapter_model.safetensors"
+      },
+      {
+        "bytes": 2507,
+        "name": "chat_template.jinja"
+      },
+      {
+        "bytes": 11422157,
+        "name": "tokenizer.json"
+      },
+      {
+        "bytes": 694,
+        "name": "tokenizer_config.json"
+      }
+    ],
+    "total_bytes": 15782088
+  },
+  "final_metrics": {
+    "base": {
+      "batch_size": 4,
+      "exact_match_rate": 0.328125,
+      "exact_matches": 42,
+      "exact_total": 128,
+      "examples": [
+        {
+          "expected": "18",
+          "generated": "To solve Janet's daily earnings from selling the remaining eggs, we need to follow these steps:\n\n1. **Calculate the total number of eggs laid by the ducks each day:**\n   - Janet has 16 eggs laid per day.\n   - She eats 3 eggs for breakfast every morning.\n   - She bakes muffins for her friends every day with 4 muffins.\n   \n   Therefore, the total number of eggs laid is:\n   \\[\n   16 + 3 + 4 = 23 \\text{ eggs}\n   \\]\n\n2. **Determine how many eggs are sold at the farmers' market each day:**\n   - Janet sells all the remaining eggs at the farmers' market.\n   - The number of eggs left after breakfast and baking is:\n     \\[\n     23 - (3 + 4) = 20 \\text{ eggs}\n     \\]\n   - Each egg is sold for $2.\n\n3. **Calculate the daily earnings from selling the remaining eggs:**\n   - The daily earnings are calculated as follows:\n     \\[\n     20 \\text{ eggs} \\times \\$2/\\text{egg} = \\$40\n     \\]\n\nThus, Janet makes $\\boxed",
+          "predicted": "40",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJanet’s ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. She sells the remainder at the farmers' market daily for $2 per fresh duck egg. How much in dollars does she make every day at the farmers' market?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "3",
+          "generated": "To solve the problem, let's break down the information given:\n\n1. A robe requires 2 bolts of blue fiber.\n2. The amount of white fiber required is half that of blue fiber.\n\nFirst, we calculate the amount of white fiber needed:\n\\[ \\text{White fiber} = \\frac{\\text{Blue fiber}}{2} = \\frac{2}{2} = 1 \\text{ bolt} \\]\n\nNow, we add the number of blue and white fibers to find the total number of bolts needed for one robe:\n\\[ \\text{Total bolts} = \\text{Blue fibers} + \\text{White fibers} = 2 + 1 = 3 \\text{ bolts} \\]\n\nSo, the total number of bolts needed for one robe is **3**.",
+          "predicted": "3",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nA robe takes 2 bolts of blue fiber and half that much white fiber.  How many bolts in total does it take?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "70000",
+          "generated": "To determine Josh's profit from flipping his house, we need to follow these steps:\n\n1. **Calculate the total cost of the house:**\n   - Cost of the house: \\$80,000\n   - Cost of repairs: \\$50,000\n\n   Total cost = Cost of the house + Cost of repairs\n   \\[\n   \\text{Total cost} = \\$80,000 + \\$50,000 = \\$130,000\n   \\]\n\n2. **Determine the increase in value due to repairs:**\n   The problem states that the value of the house increased by 150%.\n\n   Increase in value = 150% of the original cost\n   \\[\n   \\text{Increase in value} = 150\\% \\times \\$80,000 = 1.5 \\times \\$80,000 = \\$120,000\n   \\]\n\n3. **Calculate the new value of the house after repairs:**\n   New value = Original value + Increase in value\n   \\[\n   \\text{New value} = \\$80,000 + \\$1",
+          "predicted": "1",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJosh decides to try flipping a house.  He buys a house for $80,000 and then puts in $50,000 in repairs.  This increased the value of the house by 150%.  How much profit did he make?<|im_end|>\n<|im_start|>assistant\n"
+        }
+      ],
+      "max_new_tokens": 256,
+      "nll": 1.5661663799920713,
+      "ppl": 4.7882566067909105,
+      "tokens": 21873,
+      "wall_clock_seconds": 257.67719387400007
+    },
+    "centralized": {
+      "batch_size": 4,
+      "exact_match_rate": 0.234375,
+      "exact_matches": 30,
+      "exact_total": 128,
+      "examples": [
+        {
+          "expected": "18",
+          "generated": "She has 3+4=<<3+4=7>>7 eggs to sell.\nSo she makes 7*2=$<<7*2=14>>14 dollars every day.\n#### 14",
+          "predicted": "14",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJanet’s ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. She sells the remainder at the farmers' market daily for $2 per fresh duck egg. How much in dollars does she make every day at the farmers' market?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "3",
+          "generated": "It takes 1*2=<<1*2=2>>2 bolts of blue fiber.\nIt takes 1/2*2=<<1/2*2=1>>1 bolt of white fiber.\nSo it takes 2+1=<<2+1=3>>3 bolts of fabric in total.\n#### 3",
+          "predicted": "3",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nA robe takes 2 bolts of blue fiber and half that much white fiber.  How many bolts in total does it take?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "70000",
+          "generated": "The house was worth $80,000 + $50,000 = $<<80000+50000=130000>>130,000.\nHe made a profit of $130,000 - $130,000 = $<<130000-130000=-10000>>-10000.\n#### -10000",
+          "predicted": "-10000",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJosh decides to try flipping a house.  He buys a house for $80,000 and then puts in $50,000 in repairs.  This increased the value of the house by 150%.  How much profit did he make?<|im_end|>\n<|im_start|>assistant\n"
+        }
+      ],
+      "max_new_tokens": 256,
+      "nll": 0.8679656831591304,
+      "ppl": 2.3820600562794576,
+      "tokens": 21873,
+      "wall_clock_seconds": 383.476413624
+    },
+    "diloco_int8_blockwise": {
+      "batch_size": 4,
+      "exact_match_rate": 0.296875,
+      "exact_matches": 38,
+      "exact_total": 128,
+      "examples": [
+        {
+          "expected": "18",
+          "generated": "She has 3+4=<<3+4=7>>7 days of work.\nSo she makes 7*16=$<<7*16=112>>112 eggs.\nThat means she makes 112*2=$<<112*2=224>>224 selling eggs.\n#### 224",
+          "predicted": "224",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJanet’s ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. She sells the remainder at the farmers' market daily for $2 per fresh duck egg. How much in dollars does she make every day at the farmers' market?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "3",
+          "generated": "The number of blue bolts is 2*2=<<2*2=4>>4.\nThe number of white bolts is 1/2*2=<<1/2*2=1>>1.\nTherefore, the total number of bolts needed is 4+1=<<4+1=5>>5.\n#### 5",
+          "predicted": "5",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nA robe takes 2 bolts of blue fiber and half that much white fiber.  How many bolts in total does it take?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "70000",
+          "generated": "The total cost of the house was $80,000 + $50,000 = $<<80000+50000=130000>>130,000.\nThe increase in value is $130,000 * .15 = $<<130000*0.15=19500>>195,000.\nSo his profit from selling the house is $195,000 - $130,000 = $<<195000-130000=65000>>65,000.\n#### 65000",
+          "predicted": "65000",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJosh decides to try flipping a house.  He buys a house for $80,000 and then puts in $50,000 in repairs.  This increased the value of the house by 150%.  How much profit did he make?<|im_end|>\n<|im_start|>assistant\n"
+        }
+      ],
+      "max_new_tokens": 256,
+      "nll": 0.874222445394235,
+      "ppl": 2.3970107624151056,
+      "tokens": 21873,
+      "wall_clock_seconds": 359.79166521599996
+    },
+    "diloco_raw_fp32": {
+      "batch_size": 4,
+      "exact_match_rate": 0.2734375,
+      "exact_matches": 35,
+      "exact_total": 128,
+      "examples": [
+        {
+          "expected": "18",
+          "generated": "She has 3+4=<<3+4=7>>7 days of work.\nSo she makes 7*16=$<<7*16=112>>112 eggs.\nThat means she makes 112*2=$<<112*2=224>>224 selling eggs.\n#### 224",
+          "predicted": "224",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJanet’s ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. She sells the remainder at the farmers' market daily for $2 per fresh duck egg. How much in dollars does she make every day at the farmers' market?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "3",
+          "generated": "The number of blue bolts is 2*2=<<2*2=4>>4.\nThe number of white bolts is 1/2*2=<<1/2*2=1>>1.\nTherefore, the total number of bolts needed is 4+1=<<4+1=5>>5.\n#### 5",
+          "predicted": "5",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nA robe takes 2 bolts of blue fiber and half that much white fiber.  How many bolts in total does it take?<|im_end|>\n<|im_start|>assistant\n"
+        },
+        {
+          "expected": "70000",
+          "generated": "The total cost of the house was $80,000 + $50,000 = $<<80000+50000=130000>>130,000.\nThe increase in value is $130,000 * .15 = $<<130000*0.15=19500>>195,000.\nSo his profit from selling the house is $195,000 - $130,000 = $<<195000-130000=65000>>65,000.\n#### 65000",
+          "predicted": "65000",
+          "prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nSolve this GSM8K math problem step by step. End your response with `#### <final_number>`.\n\nJosh decides to try flipping a house.  He buys a house for $80,000 and then puts in $50,000 in repairs.  This increased the value of the house by 150%.  How much profit did he make?<|im_end|>\n<|im_start|>assistant\n"
+        }
+      ],
+      "max_new_tokens": 256,
+      "nll": 0.8752140846074987,
+      "ppl": 2.3993889112196576,
+      "tokens": 21873,
+      "wall_clock_seconds": 353.73638901899983
+    }
+  },
+  "finished_at_unix": 1798729933.1841075,
+  "hardware": {
+    "bitsandbytes": {
+      "available": false,
+      "version": null
+    },
+    "gpu_devices": [
+      {
+        "index": 0,
+        "name": "Tesla T4",
+        "total_memory_bytes": 15636037632
+      },
+      {
+        "index": 1,
+        "name": "Tesla T4",
+        "total_memory_bytes": 15636037632
+      }
+    ],
+    "parallel_gpu_count": 2,
+    "torch_version": "2.11.0+cu130"
+  },
+  "independent_reload": {
+    "exact_match_rate": 0.28125,
+    "exact_matches": 36,
+    "exact_total": 128,
+    "generated_examples": [
+      {
+        "generated": "She has 3+4=<<3+4=7>>7 days of work.\nSo she makes 7*16=$<<7*16=112>>112 eggs.\nThat means she makes 112*2=$<<112*2=224",
+        "index": 1
+      },
+      {
+        "generated": "The number of blue bolts is 2*2=<<2*2=4>>4.\nThe number of white bolts is 1/2*2=<<1/2*2=1>>1.\nTherefore, the total number of bolts needed is 4+1=<<4+1=5",
+        "index": 2
+      },
+      {
+        "generated": "The total cost of the house was $80,000 + $50,000 = $<<80000+50000=130000>>130,000.\nThe increase in value is $130,00",
+        "index": 3
+      }
+    ],
+    "logits_max_abs_error": 0.203125,
+    "nll": 0.8750561165318036,
+    "ppl": 2.3990099143060024
+  },
+  "initial_ready": [
+    {
+      "event": "ready",
+      "gpu": 0,
+      "trainable": 1081344
+    }
+  ],
+  "max_new_tokens": 256,
+  "model": {
+    "id": "Qwen/Qwen2.5-0.5B-Instruct",
+    "license": "Apache-2.0",
+    "revision": "7ae557604adf67be50417f59c2c2f167def9a775"
+  },
+  "phase_times_seconds": {
+    "base_eval_seconds": 257.67719387400007,
+    "centralized_eval_seconds": 269.345996508,
+    "centralized_train_seconds": 114.13041711599999,
+    "curve_seconds": 91.60328926399984,
+    "independent_reload_seconds": 283.91036463399996,
+    "int8_eval_seconds": 287.5756111579999,
+    "int8_train_seconds": 72.21605405800005,
+    "raw_fp32_eval_seconds": 279.6165920399999,
+    "raw_fp32_train_seconds": 74.11979697899994,
+    "total_seconds": 1730.197099179
+  },
+  "protocol": {
+    "contributors": 2,
+    "gradient_accumulation": 4,
+    "inner_steps": 16,
+    "lora": {
+      "lora_alpha": 16,
+      "lora_dropout": 0.05,
+      "r": 8,
+      "target_modules": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj"
+      ]
+    },
+    "outer_lr": 0.7,
+    "outer_momentum": 0.7,
+    "rounds": 6,
+    "rows_per_work": 64,
+    "sequence_length": 512
+  },
+  "round_curves": {
+    "centralized": [
+      {
+        "nll": 1.566300097686548,
+        "ppl": 4.788896924234865,
+        "round": 0
+      },
+      {
+        "nll": 0.897387098419657,
+        "ppl": 2.45318479916119,
+        "round": 1
+      },
+      {
+        "nll": 0.8882693179332904,
+        "ppl": 2.4309188608930223,
+        "round": 2
+      },
+      {
+        "nll": 0.879819614095452,
+        "ppl": 2.4104648533147572,
+        "round": 3
+      },
+      {
+        "nll": 0.8733311597197732,
+        "ppl": 2.3948752928591124,
+        "round": 4
+      },
+      {
+        "nll": 0.8692989358848349,
+        "ppl": 2.385238062414196,
+        "round": 5
+      },
+      {
+        "nll": 0.8676121905987653,
+        "ppl": 2.3812181645812123,
+        "round": 6
+      }
+    ],
+    "diloco_int8_blockwise": [
+      {
+        "nll": 1.566300097686548,
+        "ppl": 4.788896924234865,
+        "round": 0
+      },
+      {
+        "nll": 1.1298838924441663,
+        "ppl": 3.0952970918801914,
+        "round": 1
+      },
+      {
+        "nll": 0.9395689685823321,
+        "ppl": 2.5588782236821817,
+        "round": 2
+      },
+      {
+        "nll": 0.86669182835993,
+        "ppl": 2.3790275895160193,
+        "round": 3
+      },
+      {
+        "nll": 0.8687606606034156,
+        "ppl": 2.383954493212676,
+        "round": 4
+      },
+      {
+        "nll": 0.8835818355767885,
+        "ppl": 2.4195506366135415,
+        "round": 5
+      },
+      {
+        "nll": 0.874108938385919,
+        "ppl": 2.396738700335331,
+        "round": 6
+      }
+    ],
+    "diloco_raw_fp32": [
+      {
+        "nll": 1.566300097686548,
+        "ppl": 4.788896924234865,
+        "round": 0
+      },
+      {
+        "nll": 1.1300340288515875,
+        "ppl": 3.095761843552668,
+        "round": 1
+      },
+      {
+        "nll": 0.9394492975659305,
+        "ppl": 2.5585720184466174,
+        "round": 2
+      },
+      {
+        "nll": 0.8667840511826218,
+        "ppl": 2.37924700027277,
+        "round": 3
+      },
+      {
+        "nll": 0.8684659329089849,
+        "ppl": 2.3832519793314972,
+        "round": 4
+      },
+      {
+        "nll": 0.8844199584616406,
+        "ppl": 2.421579367417246,
+        "round": 5
+      },
+      {
+        "nll": 0.8741737034718359,
+        "ppl": 2.3968939303498673,
+        "round": 6
+      }
+    ]
+  },
+  "sample_generations": [
+    {
+      "base_generated": "To solve Janet's daily earnings from selling the remaining eggs, we need to follow these steps:\n\n1. **Calculate the total number of eggs laid by the ducks each day:**\n   - Janet has 16 eggs laid per day.\n   - She eats 3 eggs for breakfast every morning.\n   - She bakes muffins for her friends every day with 4 muffins.\n   \n   Therefore, the total number of eggs laid is:\n   \\[\n   16 + 3 + 4 = 23 \\text{ eggs}\n   \\]\n\n2. **Determine how many eggs are sold at the farmers' market each day:**\n   - Janet sells all the remaining eggs at the farmers' market.\n   - The number of eggs left after breakfast and baking is:\n     \\[\n     23 - (3 + 4) = 20 \\text{ eggs}\n     \\]\n   - Each egg is sold for $2.\n\n3. **Calculate the daily earnings from selling the remaining eggs:**\n   - The daily earnings are calculated as follows:\n     \\[\n     20 \\text{ eggs} \\times \\$2/\\text{egg} = \\$40\n     \\]\n\nThus, Janet makes $\\boxed",
+      "base_predicted": "40",
+      "expected": "18",
+      "int8_generated": "She has 3+4=<<3+4=7>>7 days of work.\nSo she makes 7*16=$<<7*16=112>>112 eggs.\nThat means she makes 112*2=$<<112*2=224>>224 selling eggs.\n#### 224",
+      "int8_predicted": "224"
+    },
+    {
+      "base_generated": "To solve the problem, let's break down the information given:\n\n1. A robe requires 2 bolts of blue fiber.\n2. The amount of white fiber required is half that of blue fiber.\n\nFirst, we calculate the amount of white fiber needed:\n\\[ \\text{White fiber} = \\frac{\\text{Blue fiber}}{2} = \\frac{2}{2} = 1 \\text{ bolt} \\]\n\nNow, we add the number of blue and white fibers to find the total number of bolts needed for one robe:\n\\[ \\text{Total bolts} = \\text{Blue fibers} + \\text{White fibers} = 2 + 1 = 3 \\text{ bolts} \\]\n\nSo, the total number of bolts needed for one robe is **3**.",
+      "base_predicted": "3",
+      "expected": "3",
+      "int8_generated": "The number of blue bolts is 2*2=<<2*2=4>>4.\nThe number of white bolts is 1/2*2=<<1/2*2=1>>1.\nTherefore, the total number of bolts needed is 4+1=<<4+1=5>>5.\n#### 5",
+      "int8_predicted": "5"
+    },
+    {
+      "base_generated": "To determine Josh's profit from flipping his house, we need to follow these steps:\n\n1. **Calculate the total cost of the house:**\n   - Cost of the house: \\$80,000\n   - Cost of repairs: \\$50,000\n\n   Total cost = Cost of the house + Cost of repairs\n   \\[\n   \\text{Total cost} = \\$80,000 + \\$50,000 = \\$130,000\n   \\]\n\n2. **Determine the increase in value due to repairs:**\n   The problem states that the value of the house increased by 150%.\n\n   Increase in value = 150% of the original cost\n   \\[\n   \\text{Increase in value} = 150\\% \\times \\$80,000 = 1.5 \\times \\$80,000 = \\$120,000\n   \\]\n\n3. **Calculate the new value of the house after repairs:**\n   New value = Original value + Increase in value\n   \\[\n   \\text{New value} = \\$80,000 + \\$1",
+      "base_predicted": "1",
+      "expected": "70000",
+      "int8_generated": "The total cost of the house was $80,000 + $50,000 = $<<80000+50000=130000>>130,000.\nThe increase in value is $130,000 * .15 = $<<130000*0.15=19500>>195,000.\nSo his profit from selling the house is $195,000 - $130,000 = $<<195000-130000=65000>>65,000.\n#### 65000",
+      "int8_predicted": "65000"
+    }
+  ],
+  "schema": "crowdtensor_route_a_qwen05b_v1",
+  "seed": 20261229
+}
